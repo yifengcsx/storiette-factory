@@ -34,6 +34,8 @@ Status: open
 - [03 百炼图像生成 API 调研](issues/03-bailian-image-api.md): 默认 wan2.7-image（0.2 元/张，4:3 2048*1536，异步任务+轮询，单张调用、n 必须显式 1）；风格一致性靠固定模板+风格锚图，seed 不可复现，URL 24h 失效须即取即存。
 - [02 拼音标注技术方案研究](issues/02-pinyin-annotation.md): pinyin-pro 3.29.5 逐字 ruby（实测字级准确率 94.1%；地/得 0%、轻声 78% 需词组级覆盖词典）；line-height 1.75 时拼音开关零回流；printToPDF 用 pageSize A4 + preferCSSPageSize。
 - [01 经典儿童故事创作方法论调研](issues/01-classics-methodology.md): 三段式+起承转合叠加、六拍情感弧线（回味点≠寓意）；25 个主题标签（主 1 辅 1–3）；15 条创作原则 + 12 条适龄红线 + 自检 6 问，可直接进提示词。
+- [04 界面信息架构与交互流程原型](issues/04-ui-ia-prototype.md): 外壳定为 C 书架中枢（书架即首页，浮动「写新故事」，无侧栏/顶栏）；卡片五字段（封面/标题/标签/字数/日期）；创作台 输入→生成中→插图中→成品预览（已自动入库）/失败；插图单张失败先重试、连续 2 次后可跳过；阅读器三段插图穿插＋工具栏拼音/字号/打印；设置维持百炼固定（通用化提议撤回）。
+- [05 百炼密钥试跑验证](issues/05-bailian-key-smoke-test.md): wan2.7-image 真机可用（2048×1536 PNG、约 6 秒/张、异步+3s 轮询）；图片 URL 在 `output.choices[0].message.content[0].image`；水彩风格达成度高、跨图一致；估算 0.4 元/2 张；参考图与 seed 复现未测。
 
 ## Not yet specified
 

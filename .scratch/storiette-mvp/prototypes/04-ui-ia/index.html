@@ -1,0 +1,674 @@
+<!doctype html>
+<!-- PROTOTYPE（一次性资产 · 票 04）：四个视图的界面线框。
+     外壳三变体 A/B/C，用底部浮动条切换（?variant=A|B|C，也可用 ←/→ 键）；默认 C（已拍板：书架中枢）。
+     页面内「线框演示」控件可跳转创作台各状态、切空书架、模拟插图失败。
+     非最终视觉（视觉规范见票 07），非功能实现。 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · 小故事工坊 · 界面线框（票 04）</title>
+<style>
+:root{
+  --ink:#1c1917; --muted:#78716c; --line:#d6d3d1; --dash:#a8a29e;
+  --bg:#f5f5f4; --panel:#fff; --chipbg:#e7e5e4;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:14px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{min-height:100vh}
+
+/* ---- 线框基元 ---- */
+.btn{border:1px solid var(--ink);background:#fff;border-radius:4px;padding:6px 14px;font-size:13px}
+.btn.primary{background:var(--ink);color:#fff}
+.btn.ghost{border-color:var(--line);color:var(--muted);background:transparent}
+.btn.small{padding:3px 10px;font-size:12px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;background:#fff;color:var(--muted);display:inline-block}
+.chip.active{border-color:var(--ink);color:var(--ink);font-weight:600;background:var(--chipbg)}
+.ph{position:relative;background:
+  linear-gradient(to top right, transparent calc(50% - .5px), var(--line) calc(50% - .5px), var(--line) calc(50% + .5px), transparent calc(50% + .5px)),
+  linear-gradient(to top left, transparent calc(50% - .5px), var(--line) calc(50% - .5px), var(--line) calc(50% + .5px), transparent calc(50% + .5px)),
+  #fafaf9;
+  border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px;text-align:center;padding:8px}
+.hint{font-size:12px;color:var(--muted)}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;border-radius:999px;border:1px solid var(--line);padding:2px 10px;color:var(--muted)}
+.badge.ok{border-color:#4d7c0f;color:#3f6212}
+.badge.warn{border-color:#c2410c;color:#9a3412}
+.ok{color:#3f6212}
+.warn{color:#9a3412}
+.now2{color:var(--ink)}
+.rowActions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+
+/* ---- 外壳 A：侧边栏工作台 ---- */
+.shellA{display:flex;min-height:100vh}
+.side{width:216px;flex:none;border-right:1px solid var(--line);background:#fbfbfa;display:flex;flex-direction:column;gap:4px;padding:16px 10px;position:sticky;top:0;height:100vh}
+.brand{font-weight:700;font-size:15px;padding:6px 10px 18px;letter-spacing:.5px}
+.brandmin{display:none}
+.navlink{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:6px;color:var(--muted);border:1px solid transparent;background:none;text-align:left;width:100%}
+.navlink.active{background:var(--chipbg);color:var(--ink);font-weight:600}
+.navlink .ico{width:20px;height:20px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:4px;font-size:11px}
+.main{flex:1;min-width:0}
+
+/* ---- 外壳 B：顶栏标签页 ---- */
+.shellB{min-height:100vh;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;gap:24px;border-bottom:1px solid var(--line);background:#fbfbfa;padding:0 20px;height:52px;position:sticky;top:0;z-index:20}
+.tabs{display:flex;gap:4px;margin:0 auto}
+.tab{border:none;background:none;padding:8px 16px;color:var(--muted);border-bottom:2px solid transparent;font-size:14px}
+.tab.active{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+
+/* ---- 外壳 C：书架中枢 ---- */
+.shellC{min-height:100vh}
+.hubTop{display:flex;justify-content:space-between;align-items:center;padding:16px 24px}
+.crumb{padding:14px 24px 0;color:var(--muted);font-size:13px}
+.crumb button{border:none;background:none;color:var(--ink);font-weight:600;padding:0}
+.fab{position:fixed;right:28px;bottom:96px;background:var(--ink);color:#fff;border:none;border-radius:999px;padding:12px 22px;box-shadow:0 6px 16px rgba(0,0,0,.18);font-size:14px;z-index:60}
+.fab:hover{background:#292524}
+
+/* ---- 通用内容区 ---- */
+.content{padding:24px 28px 140px;max-width:1080px;margin:0 auto;width:100%}
+h1.pagetitle{font-size:20px;margin:0}
+
+/* ---- 书架 ---- */
+.shelfHead{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.count{color:var(--muted);font-size:12px}
+.demoLink{margin-left:auto;font-size:12px;color:var(--muted);border:1px dashed var(--line);background:none;border-radius:4px;padding:2px 8px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;text-align:left;padding:0;display:flex;flex-direction:column;width:100%;font:inherit}
+.card:hover{border-color:var(--ink)}
+.card .cover{aspect-ratio:4/3;border:none;border-bottom:1px solid var(--line)}
+.card .cbody{padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.cardTitle{font-weight:600;font-size:14px}
+.card .tags{display:flex;gap:4px;flex-wrap:wrap}
+.card .meta{font-size:11px;color:var(--muted)}
+.emptyPanel{border:1px dashed var(--dash);border-radius:10px;padding:48px 24px;text-align:center;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:12px;background:#fff}
+
+/* ---- 创作台 ---- */
+.studioWrap{max-width:760px;margin:0 auto}
+.jumpbar{border:1px dashed var(--dash);border-radius:8px;padding:8px 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted);background:#fff;margin-bottom:18px}
+.jumpbar .btn{background:#fafaf9}
+.panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:22px}
+.studioTitle{font-size:16px;font-weight:700;margin:0 0 12px}
+textarea.input{width:100%;min-height:92px;resize:vertical;border:1px solid var(--line);border-radius:6px;padding:10px 12px;font:inherit;background:#fafaf9}
+.steps{list-style:none;padding:0;margin:10px 0 16px;display:flex;flex-direction:column;gap:8px}
+.steps li{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
+.steps li.done{color:var(--ink)}
+.steps li.now{color:var(--ink);font-weight:600}
+.skel{display:flex;flex-direction:column;gap:10px;border:1px dashed var(--line);border-radius:8px;padding:16px}
+.skel i{display:block;height:12px;background:var(--chipbg);border-radius:3px}
+.illusSlots{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+.slot{border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;background:#fff}
+.slot .ph{aspect-ratio:4/3;border:none;border-bottom:1px solid var(--line)}
+.slot .sbar{padding:6px 8px;font-size:12px;display:flex;align-items:center;gap:6px;color:var(--muted)}
+.notice{border:1px solid var(--dash);background:#fafaf9;border-radius:8px;padding:10px 14px;font-size:13px;display:flex;gap:8px;align-items:center;margin-bottom:16px}
+.prevGrid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px;align-items:start}
+.thumbStrip{display:flex;gap:8px;margin-top:10px}
+.thumbStrip .ph{width:96px;aspect-ratio:4/3}
+
+/* ---- 阅读器 ---- */
+.readerTop{position:sticky;top:0;background:#fbfbfa;border-bottom:1px solid var(--line);z-index:15}
+.readerTools{max-width:860px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 20px;flex-wrap:wrap}
+.readerTools .grow{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:none;background:#fff;padding:4px 12px;font-size:12px;color:var(--muted)}
+.seg button.active{background:var(--ink);color:#fff}
+.switch{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px}
+.switch .track{width:30px;height:16px;border:1px solid var(--ink);border-radius:999px;position:relative;background:#fff;display:inline-block}
+.switch .knob{position:absolute;top:1px;left:1px;width:12px;height:12px;border-radius:50%;background:var(--line);transition:left .15s}
+.switch.on .knob{left:15px;background:var(--ink)}
+.article{max-width:660px;margin:32px auto 0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:44px 48px 56px}
+.article h1{font-size:26px;margin:0 0 10px}
+.article .meta{color:var(--muted);font-size:12px;margin-bottom:28px}
+.article p{margin:0 0 1.1em;line-height:1.75}
+.article.fs-sm p{font-size:14px}
+.article.fs-md p{font-size:17px}
+.article.fs-lg p{font-size:20px}
+.article.fs-sm h1{font-size:22px}
+.article.fs-lg h1{font-size:30px}
+.article rt{font-size:9px;color:var(--muted);letter-spacing:0}
+.no-pinyin rt{visibility:hidden}
+.article figure{margin:22px 0}
+.article figure .ph{aspect-ratio:4/3}
+.article figcaption{font-size:11px;color:var(--muted);margin-top:6px;text-align:center}
+.article .fin{color:var(--muted);text-align:center;margin-top:28px;font-size:12px;letter-spacing:.4em}
+.pop{position:absolute;right:20px;top:52px;background:#fff;border:1px solid var(--ink);border-radius:8px;padding:14px 16px;width:270px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:30;font-size:13px}
+.pop h4{margin:0 0 10px;font-size:13px}
+.pop label{display:flex;gap:8px;align-items:center}
+
+/* ---- 设置 ---- */
+.setSec{background:#fff;border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin-bottom:16px;max-width:720px}
+.setSec h2{font-size:15px;margin:0 0 4px}
+.setSec .sub{font-size:12px;color:var(--muted);margin:0 0 14px}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;max-width:520px}
+.field label{font-size:12px;color:var(--muted)}
+.field input{border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit;background:#fafaf9}
+
+/* ---- 原型工具 ---- */
+.switcher{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1c1917;color:#fff;border-radius:999px;display:flex;align-items:center;gap:4px;padding:6px 8px;box-shadow:0 10px 30px rgba(0,0,0,.28);z-index:100;font-size:13px}
+.switcher button{background:none;border:none;color:#e7e5e4;font-size:16px;padding:2px 10px;border-radius:999px}
+.switcher button:hover{background:#292524}
+.switcher .label{min-width:190px;text-align:center;font-size:12.5px;letter-spacing:.3px}
+.switcher .label b{color:#fff}
+.toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:#1c1917;color:#fff;border-radius:8px;padding:8px 16px;font-size:13px;z-index:120;opacity:0;transition:opacity .18s;pointer-events:none;max-width:80vw;text-align:center}
+.toast.show{opacity:1}
+.prototypeTag{position:fixed;left:12px;bottom:22px;z-index:90;font-size:11px;color:var(--muted);border:1px dashed var(--dash);border-radius:4px;padding:2px 8px;background:rgba(255,255,255,.85)}
+
+/* ---- 降级断点 ---- */
+@media (max-width:880px){
+  .side{width:64px;align-items:center}
+  .brand{padding:6px 0 18px;text-align:center;font-size:14px}
+  .brandfull{display:none}
+  .brandmin{display:inline}
+  .navlink{justify-content:center;padding:9px 0}
+  .navlink .lbl{display:none}
+}
+@media (max-width:760px){
+  .prevGrid{grid-template-columns:1fr}
+}
+@media (max-width:720px){
+  .illusSlots{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .article{padding:28px 22px 40px}
+  .content{padding:18px 16px 140px}
+}
+</style>
+</head>
+<body>
+<div id="app" class="app"></div>
+<div id="toast" class="toast"></div>
+<script>
+"use strict";
+const VARIANTS = {
+  A:{name:'侧边栏工作台'},
+  B:{name:'顶栏标签页'},
+  C:{name:'书架中枢'}
+};
+const TAGS = ['勇气','友谊','好奇心','成长','家庭','自然','诚实','离别'];
+const STORIES = [
+  {title:'怕黑的小灯笼', tags:['勇气','成长'], words:520, date:'2026-11-30'},
+  {title:'月亮邮差', tags:['友谊','自然'], words:610, date:'2026-11-28'},
+  {title:'会唱歌的石头', tags:['好奇心'], words:480, date:'2026-11-25'},
+  {title:'小狐狸的第一场雪', tags:['成长','家庭'], words:700, date:'2026-11-21'},
+  {title:'纸船去旅行', tags:['好奇心','友谊'], words:430, date:'2026-11-18'},
+  {title:'住在地图里的猫', tags:['诚实','好奇心'], words:760, date:'2026-11-12'}
+];
+
+const S = {
+  variant: 'C',
+  view: 'shelf',            // shelf | studio | settings | reader
+  studio: 'input',          // input | generating | illustrating | preview | failed
+  illust: {fails:0, retrying:false, skipped:false},
+  reader: {pinyin:true, font:'md', printOpen:false},
+  shelf: {tag:'全部', emptyDemo:false},
+  inputs: {insp:'', base:'', key:'', model:'', imgKey:''}
+};
+(function initVariant(){
+  try{
+    const v = (new URLSearchParams(location.search).get('variant')||'C').toUpperCase();
+    if(VARIANTS[v]) S.variant = v;
+  }catch(_){}
+})();
+
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function snapshot(){
+  const g = id => document.getElementById(id);
+  const insp=g('inspInput'), base=g('setBase'), key=g('setKey'), model=g('setModel'), imgKey=g('setImgKey');
+  if(insp) S.inputs.insp = insp.value;
+  if(base) S.inputs.base = base.value;
+  if(key) S.inputs.key = key.value;
+  if(model) S.inputs.model = model.value;
+  if(imgKey) S.inputs.imgKey = imgKey.value;
+}
+let toastTimer = null;
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 2400);
+}
+
+/* ===== 书架 ===== */
+function cardHtml(i){
+  const s = STORIES[i];
+  return `<button class="card" data-action="open-reader" data-id="${i}">
+    <div class="ph cover">插图占位（4:3 封面）</div>
+    <div class="cbody">
+      <span class="cardTitle">${s.title}</span>
+      <span class="tags">${s.tags.map(t=>`<span class="chip">${t}</span>`).join('')}</span>
+      <span class="meta">${s.words} 字 · ${s.date}</span>
+    </div>
+  </button>`;
+}
+function emptyLibHtml(){
+  return `<div class="emptyPanel">
+    <div class="ph" style="width:140px;height:105px">故事封面占位</div>
+    <div style="font-weight:600;color:var(--ink)">书架还空着</div>
+    <div>去创作台写下第一篇故事吧。</div>
+    <button class="btn primary" data-action="nav" data-view="studio">去创作台</button>
+  </div>`;
+}
+function filterEmptyHtml(){
+  return `<div class="emptyPanel">
+    <div style="font-weight:600;color:var(--ink)">没有标签为「${esc(S.shelf.tag)}」的故事</div>
+    <div>试试其他主题标签。</div>
+    <button class="btn" data-action="filter-tag" data-tag="全部">清除筛选</button>
+  </div>`;
+}
+function shelfHtml(){
+  const emptyLib = S.shelf.emptyDemo;
+  let list = STORIES.map((_,i)=>i);
+  if(!emptyLib && S.shelf.tag !== '全部'){
+    list = list.filter(i => STORIES[i].tags.includes(S.shelf.tag));
+  }
+  const body = emptyLib ? emptyLibHtml()
+    : (list.length ? `<div class="grid">${list.map(cardHtml).join('')}</div>` : filterEmptyHtml());
+  return `<div class="content">
+    <div class="shelfHead">
+      <h1 class="pagetitle">书架</h1>
+      <span class="count">${emptyLib ? 0 : list.length} 篇故事</span>
+      <button class="demoLink" data-action="toggle-empty">线框演示：${emptyLib ? '恢复有故事' : '空书架'}</button>
+    </div>
+    <div class="filters">
+      <button class="chip ${!emptyLib && S.shelf.tag==='全部' ? 'active' : ''}" data-action="filter-tag" data-tag="全部">全部</button>
+      ${TAGS.map(t=>`<button class="chip ${!emptyLib && S.shelf.tag===t ? 'active' : ''}" data-action="filter-tag" data-tag="${t}">${t}</button>`).join('')}
+    </div>
+    ${body}
+  </div>`;
+}
+
+/* ===== 创作台 ===== */
+function jumpbarHtml(){
+  const states = [['input','输入'],['generating','生成中'],['illustrating','插图中'],['preview','成品预览'],['failed','失败']];
+  return `<div class="jumpbar"><span>线框演示 · 状态跳转：</span>${states.map(([k,l])=>
+    `<button class="btn small ${S.studio===k?'primary':''}" data-action="studio-jump" data-state="${k}">${l}</button>`
+  ).join('')}</div>`;
+}
+function studioInputHtml(){
+  return `<div class="panel">
+    <h2 class="studioTitle">写一篇新故事</h2>
+    <p class="hint" style="margin:0 0 10px">给出一个灵感起点（一句话或主题词），也可以留空。</p>
+    <textarea class="input" id="inspInput" placeholder="例：一只怕黑的小狐狸；或一个关于友谊的主题词…">${esc(S.inputs.insp)}</textarea>
+    <p class="hint">留空 = 随机惊喜模式，由模型自选题材。</p>
+    <div class="rowActions">
+      <button class="btn primary" data-action="studio-jump" data-state="generating">开始创作</button>
+      <button class="btn" data-action="studio-jump" data-state="generating">随机惊喜</button>
+    </div>
+  </div>`;
+}
+function studioGeneratingHtml(){
+  const insp = S.inputs.insp.trim();
+  return `<div class="panel">
+    <h2 class="studioTitle">生成中…</h2>
+    <ul class="steps">
+      <li class="done">✓ 规划情节（立意 · 情感弧线 · 回味点）</li>
+      <li class="now">● 撰写正文（目标 300–800 字）</li>
+      <li>○ 质量自检（创作原则 · 适龄红线）</li>
+    </ul>
+    <div class="skel"><i style="width:92%"></i><i style="width:100%"></i><i style="width:86%"></i><i style="width:95%"></i><i style="width:64%"></i></div>
+    <p class="hint" style="margin-top:10px">已用时 12 秒 · 通常 30–60 秒 ｜ 灵感：${insp ? esc(insp) : '（随机惊喜）'}</p>
+    <div class="rowActions">
+      <button class="btn" data-action="studio-jump" data-state="input">取消</button>
+      <button class="btn primary" data-action="studio-jump" data-state="illustrating">模拟：正文完成 → 插图</button>
+      <button class="btn ghost" data-action="studio-jump" data-state="failed">模拟失败</button>
+    </div>
+  </div>`;
+}
+function studioIllustratingHtml(){
+  const il = S.illust;
+  let slot2, hint, actions;
+  if(il.retrying){
+    slot2 = `<div class="slot"><div class="ph">重试中…</div><div class="sbar now2">生成中（重试）</div></div>`;
+    hint = '正在重试该张插图；若再次失败，可继续重试。';
+    actions = `<button class="btn" data-action="retry-fail-again">模拟：重试仍失败</button>`;
+  } else if(il.fails >= 2){
+    slot2 = `<div class="slot"><div class="ph">插图占位</div><div class="sbar warn">失败 · 第 ${il.fails} 次</div></div>`;
+    hint = '同一张已连续失败 2 次：可以跳过它继续（其余插图照常），成品将只有 2 张插图。';
+    actions = `<button class="btn" data-action="retry-slot">重试该插图</button>
+               <button class="btn primary" data-action="skip-slot">跳过，继续</button>`;
+  } else if(il.fails === 1){
+    slot2 = `<div class="slot"><div class="ph">插图占位</div><div class="sbar warn">失败 · 第 1 次</div></div>`;
+    hint = '已失败 1 次：先重试；同一张连续失败 2 次后才允许跳过。';
+    actions = `<button class="btn primary" data-action="retry-slot">重试该插图</button>`;
+  } else {
+    slot2 = `<div class="slot"><div class="ph">生成中…</div><div class="sbar now2">生成中 · 62%</div></div>`;
+    hint = '插图并行生成；单张失败先重试，多次失败后可跳过。';
+    actions = `<button class="btn" data-action="sim-fail-slot">模拟：一张插图失败</button>
+               <button class="btn primary" data-action="studio-jump" data-state="preview">模拟：插图完成 → 成品预览</button>`;
+  }
+  return `<div class="panel">
+    <h2 class="studioTitle">插图中… <span class="badge">《怕黑的小灯笼》</span></h2>
+    <p class="hint" style="margin:0 0 4px">正文已完成并自检通过；正在并行为 3 个插图场景生成水彩风插图（每篇 2–4 张）。</p>
+    <div class="illusSlots">
+      <div class="slot"><div class="ph">插图占位</div><div class="sbar ok">完成 ✓</div></div>
+      ${slot2}
+      <div class="slot"><div class="ph">排队中</div><div class="sbar">排队中</div></div>
+    </div>
+    <p class="hint">${hint}</p>
+    <div class="rowActions">${actions}</div>
+  </div>`;
+}
+function studioPreviewHtml(){
+  const skipped = S.illust.skipped;
+  const count = skipped ? 2 : 3;
+  return `<div class="panel">
+    <div class="notice">已自动存入书架 —— 在书架可以随时再次找到这篇故事。</div>
+    <div class="prevGrid">
+      <div>
+        <h2 class="studioTitle" style="margin-bottom:6px">怕黑的小灯笼</h2>
+        <p class="hint" style="margin:0 0 10px">主题：勇气 · 成长 ｜ 字数 520 ｜ 插图 ${count} 张${skipped ? '（1 张连续失败已跳过）' : ''} ｜ 质量自检：通过</p>
+        <p style="margin:0 0 10px">小灯笼住在森林边缘的一间小木屋里。每当夜色降临，它就踮起脚尖，把屋里的灯一盏一盏点亮……</p>
+        <div class="thumbStrip">${'<div class="ph"></div>'.repeat(count)}</div>
+      </div>
+      <div>
+        <div class="hint" style="margin-bottom:8px">接下来可以：</div>
+        <div class="rowActions" style="flex-direction:column;margin-top:0">
+          <button class="btn primary" data-action="open-reader">去阅读</button>
+          <button class="btn" data-action="open-print">打印（A4 单篇）</button>
+          <button class="btn" data-action="regen">换一篇（旧篇留在书架）</button>
+          <button class="btn ghost" data-action="studio-jump" data-state="input">返回创作台</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+function studioFailedHtml(){
+  return `<div class="panel">
+    <h2 class="studioTitle">生成失败</h2>
+    <p style="margin:0 0 6px"><b>文本接口请求失败：401（API Key 无效或已过期）</b></p>
+    <p class="hint" style="margin:0 0 4px">可能是接口配置有误。可以重试，或先检查设置。</p>
+    <div class="rowActions">
+      <button class="btn primary" data-action="studio-jump" data-state="generating">重试</button>
+      <button class="btn" data-action="studio-jump" data-state="input">修改灵感</button>
+      <button class="btn ghost" data-action="nav" data-view="settings">前往设置</button>
+    </div>
+  </div>`;
+}
+function studioHtml(){
+  const canvas = {
+    input: studioInputHtml,
+    generating: studioGeneratingHtml,
+    illustrating: studioIllustratingHtml,
+    preview: studioPreviewHtml,
+    failed: studioFailedHtml
+  }[S.studio]();
+  return `<div class="content"><div class="studioWrap">${jumpbarHtml()}${canvas}</div></div>`;
+}
+
+/* ===== 阅读器 ===== */
+const RUBY_SENT = `<ruby>小<rt>xiǎo</rt></ruby><ruby>灯<rt>dēng</rt></ruby><ruby>笼<rt>lóng</rt></ruby><ruby>住<rt>zhù</rt></ruby>在<ruby>森<rt>sēn</rt></ruby><ruby>林<rt>lín</rt></ruby><ruby>边<rt>biān</rt></ruby><ruby>缘<rt>yuán</rt></ruby>的<ruby>一<rt>yī</rt></ruby><ruby>间<rt>jiān</rt></ruby><ruby>小<rt>xiǎo</rt></ruby><ruby>木<rt>mù</rt></ruby><ruby>屋<rt>wū</rt></ruby><ruby>里<rt>lǐ</rt></ruby>。`;
+function printPopHtml(){
+  return `<div class="pop">
+    <h4>打印设置（A4 单篇）</h4>
+    <label><input type="checkbox" id="printPinyin" ${S.reader.pinyin?'checked':''}> 保留拼音标注</label>
+    <p class="hint" style="margin:8px 0 0">导出 PDF 与系统打印共用同一份打印稿（规格见票 09）。</p>
+    <div class="rowActions">
+      <button class="btn primary" data-action="do-print" data-channel="system">系统打印</button>
+      <button class="btn" data-action="do-print" data-channel="pdf">导出 PDF</button>
+      <button class="btn ghost" data-action="toggle-print">取消</button>
+    </div>
+  </div>`;
+}
+function readerHtml(){
+  const a = S.reader;
+  return `<div class="readerTop">
+    <div class="readerTools">
+      <button class="btn small" data-action="nav" data-view="shelf">← 返回书架</button>
+      <span class="grow"></span>
+      <button class="switch ${a.pinyin?'on':''}" data-action="toggle-pinyin" title="拼音显隐（首句为示例）">拼音<span class="track"><span class="knob"></span></span></button>
+      <span class="seg">${[['sm','小'],['md','中'],['lg','大']].map(([k,l])=>
+        `<button class="${a.font===k?'active':''}" data-action="set-font" data-size="${k}">${l}</button>`).join('')}</span>
+      <button class="btn small" data-action="toggle-print">打印</button>
+    </div>
+    ${a.printOpen ? printPopHtml() : ''}
+  </div>
+  <div style="padding:0 20px 140px">
+    <article class="article ${a.pinyin?'':'no-pinyin'} fs-${a.font}">
+      <h1>怕黑的小灯笼</h1>
+      <div class="meta">主题：勇气 · 成长 ｜ 520 字 ｜ 2026-11-30</div>
+      <p>${RUBY_SENT}每当夜色降临，它就踮起脚尖，把屋里的灯一盏一盏点亮。</p>
+      <p>可它自己，其实最怕黑。</p>
+      <figure><div class="ph">插图占位（水彩绘本风 · 4:3）</div><figcaption>场景一 · 月光被风吹散的夜晚</figcaption></figure>
+      <p>一天夜里，山风把月光吹散了，森林像打翻的墨汁一样浓。忽然，远处传来细细的哭声——是小兔子。</p>
+      <p>小灯笼犹豫了一下，提起肚子里那点小小的光，走进了黑暗。光照到哪里，哪里的影子就退开一步。</p>
+      <figure><div class="ph">插图占位（水彩绘本风 · 4:3）</div><figcaption>场景二 · 提灯夜行</figcaption></figure>
+      <p>它找到了蹲在树根下发抖的小兔子。回家的路上，小兔子问：“你怕黑吗？”小灯笼笑了：“怕呀。可提着光，就不那么怕了。”</p>
+      <figure><div class="ph">插图占位（水彩绘本风 · 4:3）</div><figcaption>场景三 · 回家的路</figcaption></figure>
+      <div class="fin">完</div>
+    </article>
+  </div>`;
+}
+
+/* ===== 设置 ===== */
+function settingsHtml(){
+  return `<div class="content" style="max-width:860px">
+    <h1 class="pagetitle" style="margin-bottom:16px">设置</h1>
+    <section class="setSec">
+      <h2>文本生成（OpenAI 兼容接口）</h2>
+      <p class="sub">三项均由你填写，应用不预设具体服务商。</p>
+      <div class="field"><label>Base URL</label><input id="setBase" placeholder="https://api.example.com/v1" value="${esc(S.inputs.base)}"></div>
+      <div class="field"><label>API Key</label><input id="setKey" type="password" placeholder="sk-…" value="${esc(S.inputs.key)}"></div>
+      <div class="field"><label>模型名</label><input id="setModel" placeholder="例如 deepseek-v4-pro" value="${esc(S.inputs.model)}"></div>
+      <div><button class="btn small" data-action="test-text">测试连接</button><span class="badge" id="testTextBox">未测试</span></div>
+    </section>
+    <section class="setSec">
+      <h2>插图生成（阿里百炼 DashScope）</h2>
+      <p class="sub">密钥仅保存在本机；模型固定为 wan2.7-image。</p>
+      <div class="field"><label>百炼 API Key</label><input id="setImgKey" type="password" placeholder="sk-…" value="${esc(S.inputs.imgKey)}"></div>
+      <div><button class="btn small" data-action="test-image">测试连接</button><span class="badge" id="testImageBox">未测试</span></div>
+    </section>
+    <section class="setSec">
+      <h2>数据</h2>
+      <p class="sub">整库导出与导入（含故事与插图文件）。</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn" data-action="export">导出故事库…</button>
+        <button class="btn" data-action="import">导入故事库…</button>
+      </div>
+    </section>
+    <button class="btn primary" data-action="save-settings">保存设置</button>
+  </div>`;
+}
+
+/* ===== 外壳 ===== */
+function sideNavHtml(){
+  const act = v => (S.view===v || (v==='shelf' && S.view==='reader')) ? 'active' : '';
+  return `<aside class="side">
+    <div class="brand"><span class="brandfull">小故事工坊</span><span class="brandmin">坊</span></div>
+    <button class="navlink ${act('shelf')}" data-action="nav" data-view="shelf"><span class="ico">书</span><span class="lbl">书架</span></button>
+    <button class="navlink ${act('studio')}" data-action="nav" data-view="studio"><span class="ico">写</span><span class="lbl">创作台</span></button>
+    <button class="navlink ${act('settings')}" data-action="nav" data-view="settings"><span class="ico">设</span><span class="lbl">设置</span></button>
+  </aside>`;
+}
+function topBarHtml(){
+  const tab = (v,l)=>`<button class="tab ${S.view===v?'active':''}" data-action="nav" data-view="${v}">${l}</button>`;
+  return `<header class="topbar">
+    <div class="brand" style="padding:0">小故事工坊</div>
+    <nav class="tabs">${tab('shelf','书架')}${tab('studio','创作台')}${tab('settings','设置')}</nav>
+    <span style="width:80px"></span>
+  </header>`;
+}
+function hubHeaderHtml(){
+  return `<header class="hubTop">
+    <div class="brand" style="padding:0">小故事工坊</div>
+    <button class="btn small" data-action="nav" data-view="settings">设置</button>
+  </header>`;
+}
+function crumbHtml(){
+  const name = S.view==='studio' ? '创作台' : '设置';
+  return `<div class="crumb"><button data-action="nav" data-view="shelf">← 书架</button><span style="margin:0 6px;color:var(--dash)">/</span>${name}</div>`;
+}
+function viewHtml(){
+  switch(S.view){
+    case 'shelf': return shelfHtml();
+    case 'studio': return studioHtml();
+    case 'reader': return readerHtml();
+    case 'settings': return settingsHtml();
+    default: return shelfHtml();
+  }
+}
+function switcherHtml(){
+  return `<div class="switcher" title="线框变体切换（← / → 键也可）">
+    <button data-action="var-prev" aria-label="上一个变体">‹</button>
+    <span class="label"><b>${S.variant}</b> · ${VARIANTS[S.variant].name}</span>
+    <button data-action="var-next" aria-label="下一个变体">›</button>
+  </div>
+  <div class="prototypeTag">PROTOTYPE · 票 04 线框 · 非最终视觉</div>`;
+}
+function render(){
+  let html = '';
+  if(S.variant === 'A'){
+    html = `<div class="shellA">${sideNavHtml()}<main class="main">${viewHtml()}</main></div>`;
+  } else if(S.variant === 'B'){
+    const immersive = S.view === 'reader';
+    html = `<div class="shellB">${immersive ? '' : topBarHtml()}${viewHtml()}</div>`;
+  } else {
+    const immersive = S.view === 'reader';
+    html = `<div class="shellC">${immersive ? '' : (S.view==='shelf' ? hubHeaderHtml() : crumbHtml())}${viewHtml()}${S.view==='shelf' ? '<button class="fab" data-action="nav" data-view="studio">＋ 写新故事</button>' : ''}</div>`;
+  }
+  document.getElementById('app').innerHTML = html + switcherHtml();
+}
+
+/* ===== 动作 ===== */
+function cycleVariant(dir){
+  const keys = Object.keys(VARIANTS);
+  const i = keys.indexOf(S.variant);
+  S.variant = keys[(i + dir + keys.length) % keys.length];
+  try{ history.replaceState(null, '', '?variant=' + S.variant); }catch(_){}
+  render();
+}
+function testConn(which){
+  const box = document.getElementById(which==='text' ? 'testTextBox' : 'testImageBox');
+  const empty = which==='text'
+    ? !(S.inputs.base.trim() && S.inputs.key.trim() && S.inputs.model.trim())
+    : !S.inputs.imgKey.trim();
+  box.textContent = '测试中…';
+  box.className = 'badge';
+  setTimeout(()=>{
+    box.textContent = empty ? '失败：有必填项为空' : '连接成功（线框模拟）';
+    box.className = 'badge ' + (empty ? 'warn' : 'ok');
+  }, 700);
+}
+document.addEventListener('click', (e)=>{
+  const el = e.target.closest('[data-action]');
+  if(!el) return;
+  snapshot();
+  const action = el.dataset.action;
+  switch(action){
+    case 'nav':
+      S.view = el.dataset.view;
+      S.reader.printOpen = false;
+      render();
+      break;
+    case 'open-reader':
+      S.view = 'reader';
+      S.reader.printOpen = false;
+      render();
+      break;
+    case 'toggle-empty':
+      S.shelf.emptyDemo = !S.shelf.emptyDemo;
+      render();
+      break;
+    case 'filter-tag':
+      S.shelf.tag = el.dataset.tag;
+      S.shelf.emptyDemo = false;
+      render();
+      break;
+    case 'studio-jump':
+      S.studio = el.dataset.state;
+      if(S.studio === 'illustrating') S.illust = {fails:0, retrying:false, skipped:false};
+      if(S.studio === 'preview') S.illust.skipped = false;
+      render();
+      break;
+    case 'sim-fail-slot':
+      S.illust.fails = 1;
+      S.illust.retrying = false;
+      render();
+      break;
+    case 'retry-slot':
+      S.illust.retrying = true;
+      render();
+      toast('线框演示：将只重试这一张插图');
+      break;
+    case 'retry-fail-again':
+      S.illust.retrying = false;
+      S.illust.fails += 1;
+      render();
+      break;
+    case 'skip-slot':
+      S.illust.skipped = true;
+      S.studio = 'preview';
+      render();
+      toast('线框演示：跳过该张插图，成品将只有 2 张插图');
+      break;
+    case 'regen':
+      S.studio = 'generating';
+      render();
+      toast('线框演示：将重新生成一篇新故事，旧篇保留在书架');
+      break;
+    case 'toggle-pinyin':
+      S.reader.pinyin = !S.reader.pinyin;
+      render();
+      break;
+    case 'set-font':
+      S.reader.font = el.dataset.size;
+      render();
+      break;
+    case 'toggle-print':
+      S.reader.printOpen = !S.reader.printOpen;
+      render();
+      break;
+    case 'open-print':
+      S.view = 'reader';
+      S.reader.printOpen = true;
+      render();
+      break;
+    case 'do-print': {
+      const cb = document.getElementById('printPinyin');
+      const keep = cb ? cb.checked : S.reader.pinyin;
+      const channel = el.dataset.channel;
+      S.reader.printOpen = false;
+      render();
+      toast(channel === 'system'
+        ? `线框演示：将唤起系统打印（保留拼音：${keep ? '是' : '否'}）`
+        : `线框演示：将导出 A4 PDF（保留拼音：${keep ? '是' : '否'}）`);
+      break;
+    }
+    case 'test-text':
+      testConn('text');
+      break;
+    case 'test-image':
+      testConn('image');
+      break;
+    case 'save-settings':
+      toast('线框演示：设置已保存');
+      break;
+    case 'export':
+      toast('线框演示：将把故事库与插图打包导出');
+      break;
+    case 'import':
+      toast('线框演示：将从备份导入整个故事库');
+      break;
+    case 'var-prev':
+      cycleVariant(-1);
+      break;
+    case 'var-next':
+      cycleVariant(1);
+      break;
+  }
+});
+document.addEventListener('keydown', (e)=>{
+  if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const t = e.target;
+  if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  snapshot();
+  cycleVariant(e.key === 'ArrowRight' ? 1 : -1);
+});
+
+render();
+</script>
+</body>
+</html>
