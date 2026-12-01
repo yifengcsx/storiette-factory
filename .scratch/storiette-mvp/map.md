@@ -1,0 +1,51 @@
+# 小故事工坊 · 产品设计地图
+
+Label: wayfinder:map
+Status: open
+
+## Destination
+
+产出两份成果：① 仓库根目录 `README.md`（产品愿景与设计蓝图，中文）；② 一套足以让 `/to-spec` 无需再采访即可写出完整 spec 的设计决策集（含问题、方案、用户故事素材、实现决策、测试接缝、范围边界）。本努力只规划，不做功能开发。
+
+## Notes
+
+- **产品**：小故事工坊（Storiette Factory）——面向 6–10 岁儿童的桌面故事应用：AI 生成 300–800 字中文故事（附 2–4 张统一绘本水彩风插图、按词注音拼音），滚动阅读、A4 单篇打印、本地书架收藏。
+- **已定基调**（第一至三轮盘问，勿再重议）：
+  - 形态：Electron 桌面应用；单用户本地优先，无账号/云同步。
+  - 技术：electron-vite + React + TypeScript + Tailwind；单包结构（src/main、src/preload、src/renderer、src/core），core 不依赖 electron。
+  - 存储：SQLite（better-sqlite3）存故事元数据与正文；插图文件存 userData 目录，库中存路径；支持整库导出/导入。
+  - 文本生成：OpenAI 兼容接口，Base URL / API Key / 模型名均由用户在设置页配置，不预设模型（示意可用 deepseek-v4-pro / deepseek-v4-flash；旧名 deepseek-chat / deepseek-reasoner 已于 2026-07-24 下线，不得使用）。
+  - 插图生成：阿里百炼 DashScope 图像 API（用户已有 key，真实试跑见票 05）。
+  - 生成流程：灵感输入（可留空）+ 随机惊喜；一次一篇；结构化 JSON 产出（标题/正文/主题标签/插图场景/自检）；插图并行；自动入库；可重试、可换一篇。
+  - 拼音：本地库按词注音（pinyin-pro 一类），阅读器 ruby 渲染、可显隐；不让 AI 生成拼音。
+  - 阅读/打印：滚动阅读器、字号三档；打印用 webContents.printToPDF 出 A4（可选保留拼音），另提供系统打印；汇编成册不进本版。
+  - 视图：书架 / 创作台 / 阅读器 / 设置；打印是阅读器内动作。
+  - 质量来源：从世界经典儿童故事（安徒生、格林、伊索、一千零一夜、中国民间故事等）提炼创作方法论与主题标签库；不改编原文、不复制受版权保护内容。
+  - 测试接缝：单一应用级接缝 `StoryService`（generate/save/list/load/export/buildPrintDocument），AI 文本与图像客户端接口注入 fake；Vitest 覆盖 core，Playwright-Electron 冒烟关键路径。
+  - 命名：中文「小故事工坊」，英文 Storiette Factory。
+- **Tracker 约定**：本地 Markdown，见 `docs/agents/issue-tracker.md`；类型对应技能——research→research 技能（AFK 代理）、prototype→prototype 技能（HITL）、grilling→grilling + domain-modeling（HITL）、task→按票执行。
+- **词汇**：见根目录 `GLOSSARY.md`，术语以它为准。
+- **本努力只产出决策与 README.md**，不写功能代码；实现期在 /to-spec 之后另行开始。
+
+## Decisions so far
+
+<!-- 每关闭一张票，追加一行：- [票名](issues/NN-slug.md): 一句话要点 -->
+
+- [03 百炼图像生成 API 调研](issues/03-bailian-image-api.md): 默认 wan2.7-image（0.2 元/张，4:3 2048*1536，异步任务+轮询，单张调用、n 必须显式 1）；风格一致性靠固定模板+风格锚图，seed 不可复现，URL 24h 失效须即取即存。
+- [02 拼音标注技术方案研究](issues/02-pinyin-annotation.md): pinyin-pro 3.29.5 逐字 ruby（实测字级准确率 94.1%；地/得 0%、轻声 78% 需词组级覆盖词典）；line-height 1.75 时拼音开关零回流；printToPDF 用 pageSize A4 + preferCSSPageSize。
+- [01 经典儿童故事创作方法论调研](issues/01-classics-methodology.md): 三段式+起承转合叠加、六拍情感弧线（回味点≠寓意）；25 个主题标签（主 1 辅 1–3）；15 条创作原则 + 12 条适龄红线 + 自检 6 问，可直接进提示词。
+
+## Not yet specified
+
+- **汇编成书**：多篇故事合成一本"故事书"的排版、目录与批量打印（第一期只做单篇）。
+- **系列化故事**：同一主角/世界观跨篇延续，书架上的"系列"组织方式。
+- **书架规模扩展**：全文搜索、分页加载、批量管理（故事量大之后才有意义）。
+
+## Out of scope
+
+- 账号/登录、云同步、多设备（单用户本地优先）
+- TTS 语音朗读
+- 社交分享/评论
+- 多语言界面（仅简体中文）
+- 家长统计面板
+- 原生移动 App
