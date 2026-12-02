@@ -729,6 +729,37 @@ describe('DashScope 图像客户端', () => {
     expect(downloads).toBe(2)
   })
 
+  it('retryDownload 遇到下载服务端错误时不重新提交，避免重复计费', async () => {
+    let downloads = 0
+    const server = await stub((request, response) => {
+      if (request.method === 'POST') {
+        sendJson(response, 200, { output: { task_id: 'task-transient' } })
+        return
+      }
+      if (request.path === '/api/v1/tasks/task-transient') {
+        sendJson(response, 200, taskSucceeded(`http://${request.headers.host}/files/transient.png`))
+        return
+      }
+      if (request.path === '/files/transient.png') {
+        downloads += 1
+        sendJson(response, 500, { code: 'InternalError' })
+        return
+      }
+      sendJson(response, 404, { code: 'NotFound' })
+    })
+
+    const client = createImageClient({ baseUrl: `${server.baseUrl}/api/v1`, sleep: async () => {} })
+    await expect(client.generateOne({ prompt: '一片云', apiKey: API_KEY })).rejects.toMatchObject({
+      code: 'E_ILLUSTRATION_FAILED',
+    })
+    await expect(client.retryDownload({ prompt: '一片云', apiKey: API_KEY })).rejects.toMatchObject(
+      { code: 'E_ILLUSTRATION_FAILED' },
+    )
+
+    expect(downloads).toBe(4)
+    expect(server.requests.filter((request) => request.method === 'POST')).toHaveLength(1)
+  })
+
   it('retryDownload 在 URL 失效后重新提交并下载新图', async () => {
     const newBytes = new Uint8Array([1, 2, 3, 4, 5])
     let submitCount = 0

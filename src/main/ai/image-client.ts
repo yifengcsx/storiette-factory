@@ -255,6 +255,7 @@ export function createImageClient(options: ImageClientOptions = {}): DashScopeIm
     }
     throw illustrationFailed(
       lastStatus === null ? '图片下载失败，请重试' : `图片下载失败（HTTP ${lastStatus}）`,
+      lastStatus === null ? undefined : { status: lastStatus },
     )
   }
 
@@ -272,15 +273,17 @@ export function createImageClient(options: ImageClientOptions = {}): DashScopeIm
 
   const retryDownload = async (request: RetryDownloadRequest): Promise<GeneratedImage> => {
     throwIfAborted(request.signal)
-    const candidate = request.url ?? lastImageUrl
+    const cachedUrl = lastImageUrl
+    const candidate = request.url ?? cachedUrl
     if (candidate) {
       try {
         return await download(candidate, request.signal)
       } catch (error) {
-        if (isCancelled(error)) {
+        // 只有签名 URL 明确失效才重新提交，其他失败交用户再次手动重试，避免重复计费。
+        if (isCancelled(error) || !isExpiredUrlError(error)) {
           throw error
         }
-        if (candidate === lastImageUrl) {
+        if (cachedUrl !== null && candidate === cachedUrl) {
           lastImageUrl = null
         }
       }
@@ -424,6 +427,21 @@ function isCancelled(error: unknown): boolean {
     error !== null &&
     (error as { code?: unknown }).code === ERROR_CODES.cancelled
   )
+}
+
+/** 签名 URL 失效的 HTTP 状态；仅这些状态允许 retryDownload 重新提交任务。 */
+const EXPIRED_URL_STATUSES: ReadonlySet<number> = new Set([401, 403, 404, 410])
+
+function isExpiredUrlError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false
+  }
+  const details = (error as { details?: unknown }).details
+  if (typeof details !== 'object' || details === null) {
+    return false
+  }
+  const status = (details as { status?: unknown }).status
+  return typeof status === 'number' && EXPIRED_URL_STATUSES.has(status)
 }
 
 function illustrationFailed(message: string, details?: unknown): ServiceError {
