@@ -330,6 +330,27 @@ describe('exportToFile（spec §2.6 导出范围与清单）', () => {
     })
     expect(readdirSync(outDir)).toEqual([])
   })
+
+  it('仓储读取失败 → 保留 E_DB，不吞成 E_EXPORT_IO', async () => {
+    const failingArchive = createZipLibraryArchive({
+      rootDir: root,
+      repository: {
+        ...repository,
+        async listAllForExport() {
+          throw serviceError(ERROR_CODES.db, '数据库读取失败')
+        },
+      },
+      illustrationStore,
+      clock,
+    })
+    const outDir = join(root, 'out')
+    mkdirSync(outDir)
+
+    await expect(failingArchive.exportToFile(join(outDir, 'library.zip'))).rejects.toMatchObject({
+      code: ERROR_CODES.db,
+    })
+    expect(readdirSync(outDir)).toEqual([])
+  })
 })
 
 // ---------------------------------------------------------------------------

@@ -128,7 +128,7 @@ describe('describeMissingSettings', () => {
   it('把服务端 details.missing 的键名翻成中文选项名', () => {
     expect(
       describeMissingSettings({
-        missing: ['text.baseUrl', 'text.model', 'text.apiKey', 'image.apiKey'],
+        missing: ['text.baseUrl', 'text.model', 'text.apiKey', 'image.dashscopeApiKey'],
       }),
     ).toEqual(['文本接口 Base URL', '模型名', '文本接口密钥', '图像密钥'])
   })

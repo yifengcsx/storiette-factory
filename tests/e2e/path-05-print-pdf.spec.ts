@@ -17,7 +17,9 @@ import { EXPECTED_PINYIN_SYLLABLE } from './story-fixture'
  * 临时路径）→ pdfjs 断言页尺寸/页数/页眉页脚/拼音；关拼音重跑；取消保存框
  * 不写文件。
  *
- * 页数只断言「≥2」这一稳定基线；平台字体差异下具体页数不稳定，不做固定值。
+ * 页数为该 fixture 在本环境（macOS 楷体可用）的精确基线：拼音开/关均为 2 页。
+ * 已知限制（spec §8.3）：非 macOS 缺楷体时字体回退会改变断行与页数；换平台
+ * 需重新实测基线，而不是放宽断言。
  */
 test('路径 5：导出 PDF 的页尺寸、页眉页脚与拼音开关', async ({ harness }) => {
   const { app, page, stub, tmpDir } = harness
@@ -56,7 +58,8 @@ test('路径 5：导出 PDF 的页尺寸、页眉页脚与拼音开关', async (
   const pinyinPdf = await analyzePdf(pinyinPath)
   expect(Math.abs(pinyinPdf.widthPt - A4_WIDTH_PT)).toBeLessThanOrEqual(1)
   expect(Math.abs(pinyinPdf.heightPt - A4_HEIGHT_PT)).toBeLessThanOrEqual(1)
-  expect(pinyinPdf.pageCount).toBeGreaterThanOrEqual(2)
+  // 本环境精确基线（共 2 页）；平台字体差异见文件头注释。
+  expect(pinyinPdf.pageCount).toBe(2)
   expect(compactAllText(pinyinPdf)).toContain(story.title)
 
   // 页脚逐页「第 N 页 / 共 M 页」；第 2 页起有页眉《标题》与品牌。
@@ -86,7 +89,8 @@ test('路径 5：导出 PDF 的页尺寸、页眉页脚与拼音开关', async (
   await expect.poll(() => fileHasBytes(plainPath)).toBe(true)
 
   const plainPdf = await analyzePdf(plainPath)
-  expect(plainPdf.pageCount).toBeGreaterThanOrEqual(2)
+  // 关拼音同样是精确基线（共 2 页）；平台字体差异见文件头注释。
+  expect(plainPdf.pageCount).toBe(2)
   expect(pinyinHits(plainPdf)).toHaveLength(0)
   expect(compactAllText(plainPdf)).toContain(story.title)
 
