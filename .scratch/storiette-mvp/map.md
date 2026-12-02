@@ -1,7 +1,7 @@
 # 小故事工坊 · 产品设计地图
 
 Label: wayfinder:map
-Status: open
+Status: resolved
 
 ## Destination
 
@@ -56,3 +56,10 @@ Status: open
 - 多语言界面（仅简体中文）
 - 家长统计面板
 - 原生移动 App
+
+## Answer
+
+（2026-12-02，地图收尾）目的地两项成果均已交付：README 已由用户验收；实现规格已发布为 [spec.md](spec.md)。10 张子票全部 `Status: resolved`，本图关闭。
+
+- `Not yet specified` 的三项（汇编成书、系列化故事、书架规模扩展）不属于本图目的地，保留为后续独立努力的方向，不再作为未决项跟踪。
+- `Out of scope` 不变；若未来重新规划，另开新图。
