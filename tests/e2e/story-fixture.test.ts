@@ -49,4 +49,16 @@ describe('E2E 故事夹具', () => {
     const { result } = validate('友谊', 'regenerate')
     expect(result.ok).toBe(true)
   })
+
+  it('三场景夹具（跳过路径）同样通过硬校验', () => {
+    const story = buildStory({ mainTag: '友谊', sceneCount: 3 })
+    const result = validateStory({
+      raw: JSON.stringify(story),
+      ageBand: '6-7',
+      mode: 'surprise',
+      seed: { ...SEED, main_tag: '友谊' },
+    })
+    expect(result.ok).toBe(true)
+    expect(story.scenes).toHaveLength(3)
+  })
 })
