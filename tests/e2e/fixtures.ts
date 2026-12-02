@@ -196,6 +196,25 @@ export async function seedStoryViaIpc(page: Page): Promise<StorySummary> {
   return story as StorySummary
 }
 
+export interface ReaderSettingsSnapshot {
+  fontSize: string
+  nightMode: boolean
+  pinyinVisible: boolean
+}
+
+/** 读取设置视图里的 reader 段（用于断言偏好已落库）。 */
+export async function getReaderSettings(page: Page): Promise<ReaderSettingsSnapshot> {
+  const reader = await page.evaluate(async () => {
+    const api = (window as unknown as StorietteWindow).storiette
+    const result = await api.getSettings()
+    if (!result.ok || result.data === undefined) {
+      throw new Error(`settings:get 失败：${result.error?.code ?? 'unknown'}`)
+    }
+    return (result.data as { reader: ReaderSettingsSnapshot }).reader
+  })
+  return reader
+}
+
 /** 在应用内读故事库（setup/断言共用）；返回当前筛选下的故事摘要。 */
 export async function listStories(page: Page, tag?: string): Promise<StorySummary[]> {
   const stories = await page.evaluate(
