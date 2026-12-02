@@ -17,6 +17,7 @@ import path from 'node:path'
 import { deflateSync } from 'node:zlib'
 import Database from 'better-sqlite3'
 import electronPath from 'electron'
+import { connectCdp, evaluate, waitFor } from '../lib/cdp.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const KEEP = process.argv.includes('--keep')
@@ -98,69 +99,6 @@ async function fetchPageTarget(port) {
   const response = await fetch(`http://127.0.0.1:${port}/json/list`)
   const targets = await response.json()
   return targets.find((target) => target.type === 'page' && target.webSocketDebuggerUrl)
-}
-
-async function waitFor(condition, timeoutMs, label, intervalMs = 100) {
-  const deadline = Date.now() + timeoutMs
-  let lastError = null
-  while (Date.now() < deadline) {
-    try {
-      const value = await condition()
-      if (value) {
-        return value
-      }
-    } catch (error) {
-      lastError = error
-    }
-    await new Promise((resolve) => setTimeout(resolve, intervalMs))
-  }
-  throw new Error(
-    `等待超时：${label}${lastError === null ? '' : `（最后错误：${lastError.message}）`}`,
-  )
-}
-
-function connectCdp(webSocketUrl) {
-  return new Promise((resolve, reject) => {
-    const socket = new WebSocket(webSocketUrl)
-    const pending = new Map()
-    let nextId = 1
-
-    const send = (method, params = {}) =>
-      new Promise((resolveCall, rejectCall) => {
-        const id = nextId
-        nextId += 1
-        pending.set(id, { resolve: resolveCall, reject: rejectCall })
-        socket.send(JSON.stringify({ id, method, params }))
-      })
-
-    socket.addEventListener('open', () => resolve({ send, close: () => socket.close() }))
-    socket.addEventListener('error', () => reject(new Error('CDP WebSocket 连接失败')))
-    socket.addEventListener('message', (event) => {
-      const message = JSON.parse(event.data)
-      const call = pending.get(message.id)
-      if (call === undefined) {
-        return
-      }
-      pending.delete(message.id)
-      if (message.error !== undefined) {
-        call.reject(new Error(message.error.message))
-      } else {
-        call.resolve(message.result)
-      }
-    })
-  })
-}
-
-async function evaluate(cdp, expression) {
-  const response = await cdp.send('Runtime.evaluate', {
-    expression,
-    awaitPromise: true,
-    returnByValue: true,
-  })
-  if (response.exceptionDetails !== undefined) {
-    throw new Error(`页面求值异常：${response.exceptionDetails.text ?? 'unknown'}`)
-  }
-  return response.result.value
 }
 
 async function launchApp(userDataDir, label) {
@@ -399,7 +337,6 @@ const READER_METRICS_EXPRESSION = `(() => {
     childKinds: story === null ? [] : [...story.children].map((node) => node.tagName.toLowerCase()),
     rootBackground: style(root).backgroundColor,
     paragraphColor: style(paragraph)?.color ?? null,
-    nightClass: root.classList.contains('reader--night'),
     pinyinPressed: root.querySelector('[data-testid="reader-pinyin"]')?.getAttribute('aria-pressed'),
     sizePressed: ['s', 'm', 'l']
       .map((size) => root.querySelector('[data-testid="reader-size-' + size + '"]')?.getAttribute('aria-pressed'))
@@ -600,26 +537,24 @@ async function probeReader() {
     facts.settingsAfterFont = afterFont
     check(afterFont?.fontSize === 'l', `字号未写库：${JSON.stringify(afterFont)}`)
 
-    // 5. 夜间模式。
+    // 5. 夜间模式：以外部可观察的背景色判定，不断言内部类名。
     await clickTestId(cdp, 'reader-night')
     await waitFor(
       () =>
         evaluate(
           cdp,
-          `document.querySelector('[data-testid="reader-view"]').classList.contains('reader--night')`,
+          `getComputedStyle(document.querySelector('[data-testid="reader-view"]')).backgroundColor === 'rgb(38, 43, 34)'`,
         ),
       10000,
-      '夜间类生效',
+      '夜间背景生效',
     )
     const night = await evaluate(cdp, READER_METRICS_EXPRESSION)
     facts.night = {
       rootBackground: night.rootBackground,
       paragraphColor: night.paragraphColor,
       imageFilter: night.imageFilter,
-      nightClass: night.nightClass,
       nightPressed: night.nightPressed,
     }
-    check(night.nightClass === true, '夜间类未生效')
     check(night.rootBackground === 'rgb(38, 43, 34)', `夜间背景不符：${night.rootBackground}`)
     check(night.paragraphColor === 'rgb(231, 233, 220)', `夜间正文色不符：${night.paragraphColor}`)
     check(
@@ -750,7 +685,7 @@ async function probeReader() {
     const restored = await evaluate(cdp, READER_METRICS_EXPRESSION)
     facts.restored = {
       paragraphFontSize: restored.paragraphFontSize,
-      nightClass: restored.nightClass,
+      rootBackground: restored.rootBackground,
       rtVisibility: restored.rtVisibility,
       scrollY: restored.scrollY,
       sizePressed: restored.sizePressed,
@@ -758,7 +693,7 @@ async function probeReader() {
       pinyinPressed: restored.pinyinPressed,
     }
     check(near(restored.paragraphFontSize, 28), `再次进入字号未恢复：${restored.paragraphFontSize}`)
-    check(restored.nightClass === true, '再次进入夜间未恢复')
+    check(restored.rootBackground === 'rgb(38, 43, 34)', '再次进入夜间未恢复')
     check(restored.rtVisibility === 'hidden', '再次进入拼音隐藏未恢复')
     check(
       restored.sizePressed === 'false,false,true',

@@ -318,6 +318,11 @@ export function createZipLibraryArchive(options: ZipLibraryArchiveOptions): Libr
       } catch (error) {
         await rm(tempPath, { force: true }).catch(() => {})
         logger.error('archive.export.failed', { reason: errorCode(error) })
+        // spec §6.2：导出通道同时列 E_DB / E_EXPORT_IO；仓储读取失败保留 E_DB，
+        // 只有打包/写盘失败才是 E_EXPORT_IO。
+        if (errorCode(error) === ERROR_CODES.db) {
+          throw error
+        }
         throw exportError()
       }
     },

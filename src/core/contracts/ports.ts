@@ -41,6 +41,12 @@ export interface ImageGenerationRequest {
   prompt: string
   apiKey: string
   signal?: AbortSignal
+  /**
+   * 场景级重试凭据（`${generationId}:${sceneIndex}`）。客户端按此键在内存里
+   * 记住该次成功任务的签名 URL，手动重试时优先复用；URL 仅内存，绝不落盘、
+   * 写日志或进入错误详情。
+   */
+  retryKey?: string
 }
 
 export interface GeneratedImage {
@@ -55,11 +61,22 @@ export interface ImageTestRequest {
   signal?: AbortSignal
 }
 
+export interface RetryImageDownloadRequest extends ImageGenerationRequest {
+  /** 上次成功任务的图片 URL；仅内存传递，缺省时按 `retryKey` / 最近一次 URL 查找。 */
+  url?: string
+}
+
 export interface ImageClient {
   /** 单张生成；并行、重试与跳过的编排在 StoryService，客户端不碰文件系统。 */
   generateOne(request: ImageGenerationRequest): Promise<GeneratedImage>
   /** 测试连接：真实生成 1 张 768×768 图，只验证任务成功，不下载。 */
   testImage(request: ImageTestRequest): Promise<TestResult>
+  /**
+   * 可选：手动重试单张。按 `retryKey` 找到上次成功 URL 时只重新下载；仅当
+   * 下载遇到明确失效（401/403/404/410）才重新提交任务，瞬时/5xx 直接抛错，
+   * 避免重复计费（spec §5.2）。URL 仅保存在内存，绝不落盘、写日志或进错误详情。
+   */
+  retryDownload?(request: RetryImageDownloadRequest): Promise<GeneratedImage>
 }
 
 export interface StoryRepository {

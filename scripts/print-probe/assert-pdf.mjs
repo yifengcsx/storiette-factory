@@ -7,7 +7,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { getImagePlacements, getTextItems, normalizePdfText } from '../lib/pdf-extract.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const TMP_DIR = path.join(ROOT, 'tmp/print-probe')
@@ -50,25 +51,7 @@ async function loadPdf() {
 // 楷体/苹方子集字体的 ToUnicode 会把部分汉字映射为康熙部首（U+2F00–U+2FDF）
 // 或 CJK 部首补充（U+2EDA「⻚」）。NFKC 可还原康熙部首，U+2EDA 需显式映射。
 // 这是文本抽取层的归一化，不影响版面与视觉；报告会写明证据类型。
-function normalizePdfText(text) {
-  return text.normalize('NFKC').replaceAll('\u2eda', '页')
-}
-
 // 抽取一页的文本块（含坐标），供页眉/页脚带判定使用。
-async function getTextItems(page) {
-  const textContent = await page.getTextContent()
-  return textContent.items
-    .filter((item) => typeof item.str === 'string' && item.str.length > 0)
-    .map((item) => ({
-      str: item.str,
-      x: item.transform[4],
-      y: item.transform[5],
-      width: item.width,
-      height: item.height,
-      fontSize: Math.hypot(item.transform[2], item.transform[3]) || item.height,
-    }))
-}
-
 // 仅保留落在页面上下页边距带内的文本块，并按阅读顺序（x 升序）拼接。
 function bandText(items, pageHeight, band) {
   const inBand = items.filter((item) =>
@@ -79,40 +62,6 @@ function bandText(items, pageHeight, band) {
 }
 
 // 追踪 PDF 图形状态矩阵，得到每个位图的实际落点（pt，原点在页面左下）。
-async function getImagePlacements(page) {
-  const operatorList = await page.getOperatorList()
-  const placements = []
-  const stack = []
-  let matrix = [1, 0, 0, 1, 0, 0]
-  const multiply = (m, n) => [
-    m[0] * n[0] + m[2] * n[1],
-    m[1] * n[0] + m[3] * n[1],
-    m[0] * n[2] + m[2] * n[3],
-    m[1] * n[2] + m[3] * n[3],
-    m[0] * n[4] + m[2] * n[5] + m[4],
-    m[1] * n[4] + m[3] * n[5] + m[5],
-  ]
-  for (let i = 0; i < operatorList.fnArray.length; i += 1) {
-    const fn = operatorList.fnArray[i]
-    const args = operatorList.argsArray[i]
-    if (fn === OPS.save) {
-      stack.push(matrix.slice())
-    } else if (fn === OPS.restore) {
-      matrix = stack.pop() ?? matrix
-    } else if (fn === OPS.transform) {
-      matrix = multiply(matrix, args)
-    } else if (fn === OPS.paintImageXObject) {
-      placements.push({
-        x: matrix[4],
-        y: matrix[5],
-        width: Math.hypot(matrix[0], matrix[1]),
-        height: Math.hypot(matrix[2], matrix[3]),
-      })
-    }
-  }
-  return placements
-}
-
 async function main() {
   await mkdir(TMP_DIR, { recursive: true })
 

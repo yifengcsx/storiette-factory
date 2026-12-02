@@ -69,10 +69,10 @@ test('路径 8c：插图首次失败显示重试、二次失败显示跳过，�
     storySceneCount: 3,
     imagePollPlan: 'all-immediate',
     imageFailures: [
-      // times 3：core 的手动重试在回退路径上会再提交一次（缺陷已记录），
-      // 需要吸收这次额外提交才能让槽位停在 attempt 2 failed。
-      { promptIncludes: SCENE_MARKERS.first, times: 3 },
-      { promptIncludes: SCENE_MARKERS.second, times: 3 },
+      // 首次提交失败 1 次 + 手动重试重新提交失败 1 次；core 不再额外回退提交，
+      // 因此每张只需吸收 2 次失败即可停在 attempt 2 failed。
+      { promptIncludes: SCENE_MARKERS.first, times: 2 },
+      { promptIncludes: SCENE_MARKERS.second, times: 2 },
     ],
     // 第三张一直未决，给前两张留出重试/跳过的操作窗口。
     imageHold: [SCENE_MARKERS.third],

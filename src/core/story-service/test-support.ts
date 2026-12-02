@@ -4,6 +4,7 @@ import type {
   ImageClient,
   ImageGenerationRequest,
   IllustrationStore,
+  RetryImageDownloadRequest,
   LibraryArchive,
   PromotedIllustration,
   SaveTempIllustrationInput,
@@ -220,9 +221,9 @@ export type ImageResponder = (
 
 export interface FakeImageClient extends ImageClient {
   calls: ImageGenerationRequest[]
-  retryCalls: ImageGenerationRequest[]
-  /** 仅手动重试插图使用；省略时 core 应回退 `generateOne`。 */
-  retryDownload?(request: ImageGenerationRequest): Promise<GeneratedImage>
+  retryCalls: RetryImageDownloadRequest[]
+  /** 仅手动重试插图使用；客户端未提供时 core 回退 `generateOne`。 */
+  retryDownload?(request: RetryImageDownloadRequest): Promise<GeneratedImage>
 }
 
 export function generatedImage(bytes: number[] = [1, 2, 3]): GeneratedImage {
@@ -237,7 +238,7 @@ export interface FakeImageOptions {
 
 export function createFakeImageClient(options: FakeImageOptions = {}): FakeImageClient {
   const calls: ImageGenerationRequest[] = []
-  const retryCalls: ImageGenerationRequest[] = []
+  const retryCalls: RetryImageDownloadRequest[] = []
   const responder = options.responder ?? (() => generatedImage())
   const retryResponder = options.retryResponder
   const withRetryDownload = options.withRetryDownload ?? true

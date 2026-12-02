@@ -11,12 +11,9 @@ import type { RawStoryScene } from '../validation/types'
 import type { GenerationEvents } from './events'
 import type { GenerationSession, SceneSlot, SessionPhase } from './session'
 
-/**
- * 20 号票的 `ImageClient` 没有 `retryDownload`（票据已知），core 用本地结构
- * 类型接受可选扩展；不 import `src/main`。
- */
-export interface IllustrationClient extends ImageClient {
-  retryDownload?(request: ImageGenerationRequest): Promise<GeneratedImage>
+/** 场景级重试凭据：同一场景的首次生成与手动重试共用，供客户端按场景隔离 URL。 */
+export function sceneRetryKey(generationId: string, sceneIndex: number): string {
+  return `${generationId}:${sceneIndex}`
 }
 
 /** spec §5.2 的固定风格模板；n=1、size=2048*1536 由客户端固定。 */
@@ -61,7 +58,7 @@ export function readyScenes(scenes: readonly SceneSlot[]): ReadySceneSlot[] {
 
 export interface IllustrationContext {
   session: GenerationSession
-  client: IllustrationClient
+  client: ImageClient
   store: IllustrationStore
   events: GenerationEvents
   logger: Logger
@@ -97,7 +94,7 @@ export async function runScene(
 
   try {
     const prompt = buildIllustrationPrompt(session.raw?.visual_anchor ?? '', scene.description)
-    const image = await generateImage(context, prompt, options.retryDownload === true)
+    const image = await generateImage(context, prompt, scene, options.retryDownload === true)
     const temp = await context.store.saveTemp({
       generationId: session.id,
       sceneIndex: scene.sceneIndex,
@@ -136,6 +133,7 @@ export async function runScene(
 async function generateImage(
   context: IllustrationContext,
   prompt: string,
+  scene: SceneSlot,
   retryDownload: boolean,
 ): Promise<GeneratedImage> {
   const { session, client } = context
@@ -143,18 +141,13 @@ async function generateImage(
     prompt,
     apiKey: session.config.image.apiKey,
     signal: session.controller.signal,
+    retryKey: sceneRetryKey(session.id, scene.sceneIndex),
   }
 
   if (retryDownload && client.retryDownload) {
-    try {
-      return await client.retryDownload(request)
-    } catch (error) {
-      if (session.controller.signal.aborted) {
-        throw error
-      }
-      // 下载路径失效（URL 过期等）：回退重新提交一次。
-      return await client.generateOne(request)
-    }
+    // 客户端决定重试路径：有该场景的 URL → 只重下载；明确失效 → 客户端重提；
+    // transient/5xx → 抛错由场景失败呈现。core 绝不 catch 后再次提交，避免重复计费。
+    return await client.retryDownload(request)
   }
 
   return await client.generateOne(request)

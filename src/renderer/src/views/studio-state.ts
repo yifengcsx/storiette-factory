@@ -117,7 +117,7 @@ const MISSING_SETTING_LABELS: Record<string, string> = {
   'text.baseUrl': '文本接口 Base URL',
   'text.model': '模型名',
   'text.apiKey': '文本接口密钥',
-  'image.apiKey': '图像密钥',
+  'image.dashscopeApiKey': '图像密钥',
 }
 
 /**

@@ -9,7 +9,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { getImagePlacements, getTextItems, normalizePdfText } from '../lib/pdf-extract.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const TMP_DIR = path.join(ROOT, 'tmp/print-view-probe')
@@ -45,26 +46,8 @@ function record(variant, name, expectation, detail, passed, evidence) {
   if (evidence) console.log(`       证据：${evidence}`)
 }
 
-function normalizePdfText(text) {
-  return text.normalize('NFKC').replaceAll('\u2eda', '页')
-}
-
 function compact(text) {
   return normalizePdfText(text).replace(/\s+/g, '')
-}
-
-async function getTextItems(page) {
-  const textContent = await page.getTextContent()
-  return textContent.items
-    .filter((item) => typeof item.str === 'string' && item.str.length > 0)
-    .map((item) => ({
-      str: item.str,
-      x: item.transform[4],
-      y: item.transform[5],
-      width: item.width,
-      height: item.height,
-      fontSize: Math.hypot(item.transform[2], item.transform[3]) || item.height,
-    }))
 }
 
 function bandItems(items, pageHeight, band) {
@@ -77,40 +60,6 @@ function bandItems(items, pageHeight, band) {
 
 function isInMarginBand(item, pageHeight) {
   return item.y > pageHeight - MARGIN_TOP_BOTTOM_PT || item.y < MARGIN_TOP_BOTTOM_PT
-}
-
-async function getImagePlacements(page) {
-  const operatorList = await page.getOperatorList()
-  const placements = []
-  const stack = []
-  let matrix = [1, 0, 0, 1, 0, 0]
-  const multiply = (m, n) => [
-    m[0] * n[0] + m[2] * n[1],
-    m[1] * n[0] + m[3] * n[1],
-    m[0] * n[2] + m[2] * n[3],
-    m[1] * n[2] + m[3] * n[3],
-    m[0] * n[4] + m[2] * n[5] + m[4],
-    m[1] * n[4] + m[3] * n[5] + m[5],
-  ]
-  for (let i = 0; i < operatorList.fnArray.length; i += 1) {
-    const fn = operatorList.fnArray[i]
-    const args = operatorList.argsArray[i]
-    if (fn === OPS.save) {
-      stack.push(matrix.slice())
-    } else if (fn === OPS.restore) {
-      matrix = stack.pop() ?? matrix
-    } else if (fn === OPS.transform) {
-      matrix = multiply(matrix, args)
-    } else if (fn === OPS.paintImageXObject) {
-      placements.push({
-        x: matrix[4],
-        y: matrix[5],
-        width: Math.hypot(matrix[0], matrix[1]),
-        height: Math.hypot(matrix[2], matrix[3]),
-      })
-    }
-  }
-  return placements
 }
 
 async function assertVariant({ name, expectPinyin }) {
