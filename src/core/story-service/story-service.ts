@@ -449,6 +449,9 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     if (session === null || session.id !== input.generationId) {
       throw sessionLookupError(input.generationId)
     }
+    if (isCancelled(session)) {
+      throw cancelledError()
+    }
     if (session.phase !== 'failed') {
       throw invalidStateError('当前生成不可重试')
     }
@@ -488,8 +491,14 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     if (session === null || session.id !== input.generationId) {
       throw sessionLookupError(input.generationId)
     }
+    if (isCancelled(session)) {
+      throw cancelledError()
+    }
     if (session.phase !== 'illustrating') {
       throw invalidStateError('只有插图阶段可以重试单张插图')
+    }
+    if (session.saving) {
+      throw invalidStateError('生成正在保存，请稍候')
     }
     const scene = findScene(session, input.sceneIndex)
     if (scene === null || scene.status !== 'failed') {
@@ -507,8 +516,14 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     if (session === null || session.id !== input.generationId) {
       throw sessionLookupError(input.generationId)
     }
+    if (isCancelled(session)) {
+      throw cancelledError()
+    }
     if (session.phase !== 'illustrating') {
       throw invalidStateError('只有插图阶段可以跳过插图')
+    }
+    if (session.saving) {
+      throw invalidStateError('生成正在保存，请稍候')
     }
     const scene = findScene(session, input.sceneIndex)
     if (scene === null || scene.status !== 'failed') {
@@ -537,6 +552,17 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     const session = currentSession
     if (session === null || session.id !== input.generationId) {
       throw notFoundError()
+    }
+    if (isCancelled(session)) {
+      throw notFoundError()
+    }
+
+    // 正在入库的成品已经不可回滚；等它落地，成功后取消视为找不到会话。
+    if (session.saving) {
+      await Promise.allSettled([...session.inFlight])
+      if (currentSession !== session) {
+        throw notFoundError()
+      }
     }
 
     transition(session, 'cancelled')

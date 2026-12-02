@@ -252,6 +252,28 @@ describe('事件订阅（验收 17）', () => {
 
     expect(recorder.events).toHaveLength(0)
   })
+
+  it('事件与日志只含进度/结果，不含提示词、密钥或签名 URL', async () => {
+    const harness = createHarness()
+    const recorder = recordEvents(harness.service)
+
+    const { generationId } = await harness.service.generate(INPUT)
+    await waitForTerminal(recorder, generationId)
+
+    const eventTypes = new Set(recorder.events.map((event) => event.type))
+    expect([...eventTypes].sort()).toEqual(['done', 'illustration', 'state'])
+
+    const serializedEvents = JSON.stringify(recorder.events)
+    expect(serializedEvents).not.toContain('sk-text')
+    expect(serializedEvents).not.toContain('sk-image')
+    expect(serializedEvents).not.toContain('儿童绘本水彩插画')
+
+    const serializedLogs = JSON.stringify(harness.logger.entries)
+    expect(serializedLogs).not.toContain('sk-text')
+    expect(serializedLogs).not.toContain('sk-image')
+    expect(serializedLogs).not.toContain('儿童绘本水彩插画')
+    expect(serializedLogs).not.toContain('Authorization')
+  })
 })
 
 describe('保存顺序与回滚（验收 14）', () => {
