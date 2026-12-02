@@ -3,7 +3,7 @@ import type { AgeBand, CreativeSeed } from '../contracts/types'
 import { BANNED_NAMES } from '../rules/banned-names'
 import { ENDING_FORMS } from '../rules/endings'
 import { THEME_TAGS } from '../rules/tags'
-import type { RawStoryOutput, ValidationIssue, ValidationResult } from './types'
+import type { RawStoryOutput, SoftWarning, ValidationIssue, ValidationResult } from './types'
 import { validateStory } from './validate-story'
 
 /**
@@ -71,6 +71,20 @@ function makeSelfCheck(overrides: Record<string, unknown> = {}): Record<string, 
   }
 }
 
+function makeSentenceParagraphs(
+  sentenceHan: number,
+  sentencesPerParagraph: number,
+  paragraphCount: number,
+): string[] {
+  return Array.from({ length: paragraphCount }, () =>
+    Array.from({ length: sentencesPerParagraph }, () => hanText(sentenceHan)).join(''),
+  )
+}
+
+function warningCodes(result: ValidationResult): string[] {
+  return expectPass(result).warnings.map((warning) => warning.code)
+}
+
 function run(story: RawStoryOutput, ageBand: AgeBand = '6-7'): ValidationResult {
   return validateStory({ raw: JSON.stringify(story), ageBand, mode: 'inspiration' })
 }
@@ -90,7 +104,10 @@ function expectFailure(result: ValidationResult): readonly ValidationIssue[] {
   return result.issues
 }
 
-function expectPass(result: ValidationResult): ValidationResult & { ok: true } {
+function expectPass(result: ValidationResult): {
+  readonly ok: true
+  readonly warnings: readonly SoftWarning[]
+} {
   if (!result.ok) {
     throw new Error(`预期校验通过，实际失败；issues=${JSON.stringify(result.issues)}`)
   }
@@ -175,9 +192,9 @@ describe('② 必填字段与类型', () => {
     expect(
       issueCodes(expectFailure(run(makeStory({ sub_tags: ['好奇心', '友谊', '成长', '诚实'] })))),
     ).toEqual(['SUB_TAG_COUNT'])
-    expect(
-      issueCodes(expectFailure(run(makeStory({ sub_tags: ['好奇心', 42] })))),
-    ).toEqual(['SUB_TAG_INVALID'])
+    expect(issueCodes(expectFailure(run(makeStory({ sub_tags: ['好奇心', 42] }))))).toEqual([
+      'SUB_TAG_INVALID',
+    ])
   })
 
   it('ending_form 必须在八种枚举内', () => {
@@ -484,15 +501,12 @@ describe('⑦ 禁用句式', () => {
     },
   )
 
-  it.each(['「」', '『』', '“”', '‘’'])(
-    '%s 引号内的叙事句式不失败',
-    (quotes) => {
-      const [open, close] = Array.from(quotes)
-      const paragraphs = makeParagraphs(400)
-      paragraphs[0] += `小松鼠说：${open}我们应该早点回家。${close}`
-      expectPass(run(makeStory({ paragraphs })))
-    },
-  )
+  it.each(['「」', '『』', '“”', '‘’'])('%s 引号内的叙事句式不失败', (quotes) => {
+    const [open, close] = Array.from(quotes)
+    const paragraphs = makeParagraphs(400)
+    paragraphs[0] += `小松鼠说：${open}我们应该早点回家。${close}`
+    expectPass(run(makeStory({ paragraphs })))
+  })
 
   it('引号外的三个句式仍失败，引号内不豁免全文匹配的「小朋友们要」', () => {
     const outside = makeParagraphs(400)
@@ -583,5 +597,137 @@ describe('⑨ 模式一致性', () => {
 
   it('灵感模式跳过模式一致性检查', () => {
     expectPass(run(makeStory()))
+  })
+})
+describe('软提示', () => {
+  it('标题超过 15 字只记录软提示', () => {
+    const tooLong = expectPass(
+      run(makeStory({ title: '一二三四五六七八九十一二三四五六' })),
+    ).warnings
+    expect(tooLong).toContainEqual(expect.objectContaining({ code: 'TITLE_LENGTH', path: 'title' }))
+
+    const boundary = warningCodes(run(makeStory({ title: '一二三四五六七八九十一二三四五' })))
+    expect(boundary).not.toContain('TITLE_LENGTH')
+  })
+
+  it('one_liner 不在 20–40 字时只记录软提示', () => {
+    expect(warningCodes(run(makeStory({ one_liner: '小'.repeat(19) })))).toContain(
+      'ONE_LINER_LENGTH',
+    )
+    expect(warningCodes(run(makeStory({ one_liner: '小'.repeat(20) })))).not.toContain(
+      'ONE_LINER_LENGTH',
+    )
+    expect(warningCodes(run(makeStory({ one_liner: '小'.repeat(40) })))).not.toContain(
+      'ONE_LINER_LENGTH',
+    )
+    expect(warningCodes(run(makeStory({ one_liner: '小'.repeat(41) })))).toContain(
+      'ONE_LINER_LENGTH',
+    )
+  })
+
+  it('visual_anchor 超过 120 字只记录软提示', () => {
+    expect(warningCodes(run(makeStory({ visual_anchor: '光'.repeat(120) })))).not.toContain(
+      'VISUAL_ANCHOR_LENGTH',
+    )
+    expect(warningCodes(run(makeStory({ visual_anchor: '光'.repeat(121) })))).toContain(
+      'VISUAL_ANCHOR_LENGTH',
+    )
+  })
+
+  it('单张 description 不在 60–120 字时只记录软提示', () => {
+    const scenesWith = (length: number) => [
+      { after_paragraph: 2, description: '景'.repeat(length) },
+      { after_paragraph: 5, description: SCENE_DESCRIPTION_TWO },
+    ]
+
+    const short = expectPass(run(makeStory({ scenes: scenesWith(59) }))).warnings
+    expect(short).toContainEqual(
+      expect.objectContaining({ code: 'SCENE_DESCRIPTION_LENGTH', path: 'scenes[0].description' }),
+    )
+    expect(warningCodes(run(makeStory({ scenes: scenesWith(60) })))).not.toContain(
+      'SCENE_DESCRIPTION_LENGTH',
+    )
+    expect(warningCodes(run(makeStory({ scenes: scenesWith(120) })))).not.toContain(
+      'SCENE_DESCRIPTION_LENGTH',
+    )
+    expect(warningCodes(run(makeStory({ scenes: scenesWith(121) })))).toContain(
+      'SCENE_DESCRIPTION_LENGTH',
+    )
+  })
+
+  it('字数在硬边界内但偏离年龄带目标时只记录软提示', () => {
+    expect(warningCodes(run(makeStory({}, 400), '6-7'))).not.toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 350), '6-7'))).not.toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 550), '6-7'))).not.toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 349), '6-7'))).toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 600), '6-7'))).toContain('WORD_COUNT_TARGET')
+
+    expect(warningCodes(run(makeStory({}, 500), '8-10'))).not.toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 750), '8-10'))).not.toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 400), '8-10'))).toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 800), '8-10'))).toContain('WORD_COUNT_TARGET')
+  })
+
+  it('平均句长偏离年龄带时只记录软提示', () => {
+    const average14 = makeStory({ paragraphs: makeSentenceParagraphs(14, 5, 6) })
+    expect(warningCodes(run(average14, '6-7'))).toContain('SENTENCE_LENGTH_AVERAGE')
+    expect(warningCodes(run(average14, '8-10'))).not.toContain('SENTENCE_LENGTH_AVERAGE')
+
+    const average20 = makeStory({ paragraphs: makeSentenceParagraphs(20, 4, 6) })
+    expect(warningCodes(run(average20, '8-10'))).toContain('SENTENCE_LENGTH_AVERAGE')
+
+    const average10 = makeStory({ paragraphs: makeSentenceParagraphs(10, 5, 6) })
+    expect(warningCodes(run(average10, '6-7'))).not.toContain('SENTENCE_LENGTH_AVERAGE')
+  })
+
+  it('种子角色/场景/物件未在正文出现时逐个记录', () => {
+    const missingSeed: CreativeSeed = {
+      mainTag: '分享',
+      character: '小熊',
+      scene: '秋日果园',
+      object: '风铃',
+    }
+    const missing = warningCodes(runSurprise(makeStory(), missingSeed))
+    expect(missing).toEqual(
+      expect.arrayContaining([
+        'SEED_CHARACTER_MISSING',
+        'SEED_SCENE_MISSING',
+        'SEED_OBJECT_MISSING',
+      ]),
+    )
+
+    const paragraphs = makeParagraphs(400)
+    paragraphs[0] += '小松鼠在春日森林里摇响风铃。'
+    const presentSeed: CreativeSeed = {
+      mainTag: '分享',
+      character: '小松鼠',
+      scene: '春日森林',
+      object: '风铃',
+    }
+    const present = warningCodes(runSurprise(makeStory({ paragraphs }), presentSeed))
+    expect(present).not.toContain('SEED_CHARACTER_MISSING')
+    expect(present).not.toContain('SEED_SCENE_MISSING')
+    expect(present).not.toContain('SEED_OBJECT_MISSING')
+  })
+
+  it('软提示永不改变 ok，长度按 Unicode 码点计', () => {
+    const result = run(
+      makeStory({
+        title: '😀'.repeat(16),
+        one_liner: '😀'.repeat(40),
+        visual_anchor: '😀'.repeat(120),
+        scenes: [
+          { after_paragraph: 2, description: '😀'.repeat(61) },
+          { after_paragraph: 5, description: '😀'.repeat(60) },
+        ],
+      }),
+      '8-10',
+    )
+    const codes = warningCodes(result)
+
+    expect(codes).toContain('TITLE_LENGTH')
+    expect(codes).not.toContain('ONE_LINER_LENGTH')
+    expect(codes).not.toContain('VISUAL_ANCHOR_LENGTH')
+    expect(codes).not.toContain('SCENE_DESCRIPTION_LENGTH')
   })
 })

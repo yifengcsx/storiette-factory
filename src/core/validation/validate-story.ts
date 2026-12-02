@@ -10,12 +10,8 @@ import { ENDING_FORMS, type EndingForm } from '../rules/endings'
 import { THEME_TAGS } from '../rules/tags'
 import { countCjkHan } from './cjk-count'
 import { parseStoryJson, type JsonObject } from './parse-story-json'
-import type {
-  RawStoryOutput,
-  RawStoryScene,
-  ValidationIssue,
-  ValidationResult,
-} from './types'
+import { collectSoftWarnings } from './soft-warnings'
+import type { RawStoryOutput, RawStoryScene, ValidationIssue, ValidationResult } from './types'
 
 /**
  * 九条硬校验的统一入口（spec §4.3；14 号票）。
@@ -76,7 +72,16 @@ export function validateStory(input: ValidateStoryInput): ValidationResult {
     ...checkModeConsistency(shape.story.main_tag, input),
   ]
 
-  return issues.length > 0 ? { ok: false, issues } : { ok: true, warnings: [] }
+  return issues.length > 0
+    ? { ok: false, issues }
+    : {
+        ok: true,
+        warnings: collectSoftWarnings(
+          shape.story,
+          input.ageBand,
+          input.mode === 'surprise' ? input.seed : undefined,
+        ),
+      }
 }
 
 function checkRequiredFields(value: JsonObject): ShapeResult {
@@ -266,8 +271,7 @@ function readScenes(value: unknown, issues: ValidationIssue[]): RawStoryScene[] 
     const afterParagraph = scene.after_paragraph
     const description = scene.description
     const afterValid = typeof afterParagraph === 'number' && Number.isInteger(afterParagraph)
-    const descriptionValid =
-      typeof description === 'string' && description.trim().length > 0
+    const descriptionValid = typeof description === 'string' && description.trim().length > 0
 
     if (!afterValid) {
       issues.push({
@@ -377,6 +381,10 @@ function checkTags(story: StoryShape): readonly ValidationIssue[] {
   return issues
 }
 
+/**
+ * 第 5 条只判范围、严格递增与互不相同；2–4 个的数量已由第 2 条字段层
+ * （`SCENE_COUNT`）把关，这里不重复报同一个问题。
+ */
 function checkScenes(
   scenes: readonly RawStoryScene[],
   paragraphCount: number,
