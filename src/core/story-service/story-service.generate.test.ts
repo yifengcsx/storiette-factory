@@ -145,6 +145,21 @@ describe('忙语义（spec §3）', () => {
     expect(harness.text.calls).toHaveLength(1)
   })
 
+  it('并发 generate：第二个在会话创建前就返回 E_BUSY', async () => {
+    const harness = createHarness()
+    const text = deferred<string>()
+    harness.text.responses.length = 0
+    harness.text.enqueue(() => text.promise)
+
+    const first = harness.service.generate(VALID_INSPIRATION_INPUT)
+    const second = harness.service.generate(VALID_INSPIRATION_INPUT)
+
+    await expect(second).rejects.toMatchObject({ code: 'E_BUSY' })
+    const { generationId } = await first
+    await waitFor(() => harness.text.calls.length === 1, '首个会话开始文本调用')
+    expect(generationId).toBeTruthy()
+  })
+
   it('失败态会话仍占用 busy，再次 generate → E_BUSY', async () => {
     const harness = createHarness({
       textResponses: [serviceError(ERROR_CODES.textApi, '网络错误')],

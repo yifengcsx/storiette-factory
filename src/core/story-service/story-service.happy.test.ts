@@ -95,6 +95,30 @@ describe('合法 fixture 的完整管线（验收 1）', () => {
     }
   })
 
+  it('图片字节原样写入临时文件，扩展名按 MIME 透传', async () => {
+    const harness = createHarness({
+      imageResponder: () => ({
+        bytes: Uint8Array.from([9, 8, 7, 6]),
+        ext: 'jpg',
+        mime: 'image/jpeg',
+      }),
+    })
+    const recorder = recordEvents(harness.service)
+
+    const { generationId } = await harness.service.generate(INPUT)
+    await waitForTerminal(recorder, generationId)
+
+    expect(harness.illustrationStore.saveTempCalls).toHaveLength(2)
+    for (const call of harness.illustrationStore.saveTempCalls) {
+      expect(call.generationId).toBe(generationId)
+      expect(call.ext).toBe('jpg')
+      expect(Array.from(call.bytes)).toEqual([9, 8, 7, 6])
+    }
+    expect(
+      harness.repository.inserts[0]?.illustrations.map((illustration) => illustration.fileName),
+    ).toEqual(['0.jpg', '1.jpg'])
+  })
+
   it('done 事件携带 StorySummary，封面取最小 scene_index，URL 由 storyImageUrl 生成', async () => {
     const harness = createHarness()
     const recorder = recordEvents(harness.service)

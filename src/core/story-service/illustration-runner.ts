@@ -84,7 +84,7 @@ export async function runScene(
   options: RunSceneOptions = {},
 ): Promise<void> {
   const { session, events, logger } = context
-  if (session.phase !== 'illustrating' || scene.status === 'ready' || scene.status === 'skipped') {
+  if (!isIllustrating(session) || scene.status === 'ready' || scene.status === 'skipped') {
     return
   }
 
@@ -104,7 +104,7 @@ export async function runScene(
       bytes: image.bytes,
       ext: image.ext,
     })
-    if (session.phase !== 'illustrating') {
+    if (!isIllustrating(session)) {
       return
     }
     scene.temp = temp
@@ -117,7 +117,7 @@ export async function runScene(
       elapsedMs: Date.now() - startedAt,
     })
   } catch (error) {
-    if (isCancelled(session) || session.controller.signal.aborted) {
+    if (isCancelled(session) || !isIllustrating(session) || session.controller.signal.aborted) {
       return
     }
     scene.temp = undefined
@@ -160,9 +160,13 @@ async function generateImage(
   return await client.generateOne(request)
 }
 
-/** 状态可能在 await 期间被取消；用函数查询避免 TS 对已收窄类型的误判。 */
+/** 状态可能在 await 期间变化；用函数查询避免 TS 对已收窄类型的误判。 */
 function isCancelled(session: GenerationSession): boolean {
   return (session.phase as SessionPhase) === 'cancelled'
+}
+
+function isIllustrating(session: GenerationSession): boolean {
+  return (session.phase as SessionPhase) === 'illustrating'
 }
 
 function emitIllustration(events: GenerationEvents, generationId: string, scene: SceneSlot): void {
