@@ -66,6 +66,30 @@ const ORIGINAL_SCENES: readonly StorySceneJson[] = [
   { after_paragraph: 7, description: '小兔子背着邮包，在屋顶上等信' },
 ]
 
+/** 32 号票：跳过规则需要 3 张以上插图（有未决场景时才能跳过）。 */
+const THIRD_SCENE: StorySceneJson = {
+  after_paragraph: 9,
+  description: '小兔子把信递给阿橙，围巾在雪夜里轻轻飘动',
+}
+
+export const SCENE_DESCRIPTIONS = {
+  first: ORIGINAL_SCENES[0]?.description ?? '',
+  second: ORIGINAL_SCENES[1]?.description ?? '',
+  third: THIRD_SCENE.description,
+} as const
+
+/** 图像 stub 的失败/挂起规则按场景描述片段匹配。 */
+export const SCENE_MARKERS = {
+  first: '举起暖黄的小灯笼',
+  second: '在屋顶上等信',
+  third: '把信递给阿橙',
+} as const
+
+export function sceneDescriptions(count: 2 | 3): string[] {
+  const base = [SCENE_DESCRIPTIONS.first, SCENE_DESCRIPTIONS.second]
+  return count === 3 ? [...base, SCENE_DESCRIPTIONS.third] : base
+}
+
 /** 辅标签备选池；stub 取前两个与主标签不重复的，满足 1–3 个且不重复。 */
 const SUB_TAG_POOL: readonly string[] = ['怕与安全感', '友谊', '善良', '分享', '坚持', '成长']
 
@@ -75,6 +99,8 @@ export interface BuildStoryOptions {
   /** 随机惊喜的种子主标签；必须来自 25 标签库。 */
   mainTag: string
   variant?: StoryVariant
+  /** 插图数量；默认 2，32 号票的跳过路径用 3。 */
+  sceneCount?: 2 | 3
 }
 
 export function pickSubTags(mainTag: string): string[] {
@@ -86,6 +112,10 @@ export function pickSubTags(mainTag: string): string[] {
 export function buildStory(options: BuildStoryOptions): StoryJson {
   const variant = options.variant ?? 'original'
   const regenerated = variant === 'regenerate'
+  const scenes =
+    options.sceneCount === 3
+      ? [...ORIGINAL_SCENES, THIRD_SCENE].map((scene) => ({ ...scene }))
+      : ORIGINAL_SCENES.map((scene) => ({ ...scene }))
 
   return {
     title: regenerated ? REGENERATED_TITLE : ORIGINAL_TITLE,
@@ -97,7 +127,7 @@ export function buildStory(options: BuildStoryOptions): StoryJson {
     main_tag: options.mainTag,
     sub_tags: pickSubTags(options.mainTag),
     ending_form: regenerated ? '转化式' : '回归式',
-    scenes: ORIGINAL_SCENES.map((scene) => ({ ...scene })),
+    scenes,
     self_check: {
       scores: {
         age_fit: 5,

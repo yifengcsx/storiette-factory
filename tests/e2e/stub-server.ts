@@ -58,9 +58,36 @@ export interface RecordedTaskPoll {
 
 export type ImagePollPlan = 'first-task-poll-once' | 'all-immediate'
 
+/** 故事请求行为：合法 JSON / 不可修复的非法 JSON / HTTP 500。 */
+export type StoryTextBehavior = 'ok' | 'invalid-json' | 'http-500'
+
+/** 按提示词片段注入的提交失败（HTTP 500），`times` 为该片段剩余失败次数。 */
+export interface ImageFailureRule {
+  promptIncludes: string
+  times: number
+}
+
 export interface StubOptions {
   textDelayMs?: number
   imagePollPlan?: ImagePollPlan
+  /**
+   * 故事请求行为队列（32 号票）：按次序消费，最后一项重复；默认 `['ok']`。
+   * 校验失败测试用两次 `invalid-json`；HTTP 失败测试用 `http-500`。
+   */
+  storyTextPlan?: StoryTextBehavior[]
+  /** 非故事请求（测试连接）的 HTTP 状态；默认 200。 */
+  testTextStatus?: number
+  /** 故事 JSON 的插图数量；默认 2，跳过路径用 3。 */
+  storySceneCount?: 2 | 3
+  /** 命中提示词片段的图像提交直接 500，用于重试/跳过路径。 */
+  imageFailures?: ImageFailureRule[]
+  /** 命中提示词片段的图像任务一直 RUNNING，用于取消路径。 */
+  imageHold?: string[]
+}
+
+export interface RecordedImageAttempt {
+  prompt: string | null
+  failed: boolean
 }
 
 export interface StubServer {
@@ -72,6 +99,8 @@ export interface StubServer {
   requests: RecordedRequest[]
   textRequests: RecordedTextRequest[]
   imageSubmits: RecordedImageSubmit[]
+  /** 每次提交尝试（含失败），用于断言重试次数与失败注入生效。 */
+  imageAttempts: RecordedImageAttempt[]
   taskPolls: RecordedTaskPoll[]
   imageDownloads: string[]
   stories: StoryJson[]
@@ -81,20 +110,29 @@ export interface StubServer {
 
 interface TaskPlan {
   plan: ImagePollPlan
+  /** 命中 `imageHold` 的片段；轮询时动态判定，便于测试中途释放。 */
+  holdMarker: string | null
   polls: number
 }
 
 export async function startStubServer(options: StubOptions = {}): Promise<StubServer> {
   let textDelayMs = options.textDelayMs ?? 0
   let imagePollPlan = options.imagePollPlan ?? 'first-task-poll-once'
+  let storyTextPlan: StoryTextBehavior[] = [...(options.storyTextPlan ?? ['ok'])]
+  let testTextStatus = options.testTextStatus ?? 200
+  let storySceneCount = options.storySceneCount ?? 2
+  let imageFailures: ImageFailureRule[] = (options.imageFailures ?? []).map((rule) => ({ ...rule }))
+  let imageHold: string[] = [...(options.imageHold ?? [])]
   const requests: RecordedRequest[] = []
   const textRequests: RecordedTextRequest[] = []
   const imageSubmits: RecordedImageSubmit[] = []
+  const imageAttempts: RecordedImageAttempt[] = []
   const taskPolls: RecordedTaskPoll[] = []
   const imageDownloads: string[] = []
   const stories: StoryJson[] = []
   const tasks = new Map<string, TaskPlan>()
   let nextTaskId = 1
+  let storyRequestCount = 0
   let origin = ''
 
   const server = http.createServer((request, response) => {
@@ -161,8 +199,29 @@ export async function startStubServer(options: StubOptions = {}): Promise<StubSe
     }
 
     if (!isStoryRequest) {
+      if (testTextStatus !== 200) {
+        respondJson(response, testTextStatus, {
+          error: { code: 'stub-test-failure', message: '测试连接失败（stub）' },
+        })
+        return
+      }
       respondJson(response, 200, {
         choices: [{ message: { content: userMessage === TEST_TEXT_PROMPT ? 'ok' : 'ok' } }],
+      })
+      return
+    }
+
+    const behavior = storyTextPlan[Math.min(storyRequestCount, storyTextPlan.length - 1)] ?? 'ok'
+    storyRequestCount += 1
+    if (behavior === 'http-500') {
+      respondJson(response, 500, {
+        error: { code: 'stub-text-failure', message: '文本服务暂时不可用（stub）' },
+      })
+      return
+    }
+    if (behavior === 'invalid-json') {
+      respondJson(response, 200, {
+        choices: [{ message: { content: '{"title":"不完整的故事"}' } }],
       })
       return
     }
@@ -170,7 +229,7 @@ export async function startStubServer(options: StubOptions = {}): Promise<StubSe
     const storyRequestIndex = textRequests.filter((entry) => entry.isStoryRequest).length - 1
     const variant: StoryVariant = storyRequestIndex === 0 ? 'original' : 'regenerate'
     const mainTag = seedMainTagFromUserMessage(userMessage) ?? '勇气'
-    const story = buildStory({ mainTag, variant })
+    const story = buildStory({ mainTag, variant, sceneCount: storySceneCount })
     stories.push(story)
     respondJson(response, 200, {
       choices: [{ message: { content: JSON.stringify(story) } }],
@@ -187,22 +246,37 @@ export async function startStubServer(options: StubOptions = {}): Promise<StubSe
       input?: { messages?: Array<{ content?: Array<{ text?: unknown }> }> }
       parameters?: Record<string, unknown>
     }
+    const prompt =
+      typeof payload?.input?.messages?.[0]?.content?.[0]?.text === 'string'
+        ? payload.input.messages[0].content[0].text
+        : null
+    const failure = imageFailures.find(
+      (rule) => rule.times > 0 && prompt !== null && prompt.includes(rule.promptIncludes),
+    )
+    imageAttempts.push({ prompt, failed: failure !== undefined })
+    if (failure !== undefined) {
+      failure.times -= 1
+      respondJson(response, 500, {
+        error: { code: 'stub-image-failure', message: '图像服务暂时不可用（stub）' },
+      })
+      return
+    }
+
     const taskId = `task-${nextTaskId}`
     nextTaskId += 1
     const plan: ImagePollPlan =
       imagePollPlan === 'first-task-poll-once' && imageSubmits.length === 0
         ? 'first-task-poll-once'
         : 'all-immediate'
-    tasks.set(taskId, { plan, polls: 0 })
+    const holdMarker =
+      imageHold.find((marker) => prompt !== null && prompt.includes(marker)) ?? null
+    tasks.set(taskId, { plan, holdMarker, polls: 0 })
     const parameters = payload?.parameters ?? {}
     imageSubmits.push({
       taskId,
       authorization: headerValue(request, 'authorization'),
       model: typeof payload?.model === 'string' ? payload.model : null,
-      prompt:
-        typeof payload?.input?.messages?.[0]?.content?.[0]?.text === 'string'
-          ? payload.input.messages[0].content[0].text
-          : null,
+      prompt,
       size: typeof parameters.size === 'string' ? parameters.size : null,
       n: typeof parameters.n === 'number' ? parameters.n : null,
       watermark: typeof parameters.watermark === 'boolean' ? parameters.watermark : null,
@@ -219,8 +293,9 @@ export async function startStubServer(options: StubOptions = {}): Promise<StubSe
       return
     }
     task.polls += 1
-    const succeeded = task.plan === 'all-immediate' || task.polls >= 2
-    const status = succeeded ? 'SUCCEEDED' : 'RUNNING'
+    const held = task.holdMarker !== null && imageHold.includes(task.holdMarker)
+    const succeeded = !held && (task.plan === 'all-immediate' || task.polls >= 2)
+    const status = held ? 'RUNNING' : succeeded ? 'SUCCEEDED' : 'RUNNING'
     taskPolls.push({ taskId, status })
 
     if (!succeeded) {
@@ -265,6 +340,7 @@ export async function startStubServer(options: StubOptions = {}): Promise<StubSe
     requests,
     textRequests,
     imageSubmits,
+    imageAttempts,
     taskPolls,
     imageDownloads,
     stories,
@@ -274,6 +350,21 @@ export async function startStubServer(options: StubOptions = {}): Promise<StubSe
       }
       if (next.imagePollPlan !== undefined) {
         imagePollPlan = next.imagePollPlan
+      }
+      if (next.storyTextPlan !== undefined) {
+        storyTextPlan = [...next.storyTextPlan]
+      }
+      if (next.testTextStatus !== undefined) {
+        testTextStatus = next.testTextStatus
+      }
+      if (next.storySceneCount !== undefined) {
+        storySceneCount = next.storySceneCount
+      }
+      if (next.imageFailures !== undefined) {
+        imageFailures = next.imageFailures.map((rule) => ({ ...rule }))
+      }
+      if (next.imageHold !== undefined) {
+        imageHold = [...next.imageHold]
       }
     },
     close: () =>
