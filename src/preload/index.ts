@@ -1,8 +1,20 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import { createStorietteApi, type PreloadBridge } from './api'
+
 /**
- * preload 白名单桥接在 26 号票实现。
+ * preload 唯一出口（spec §6.2 / §6.4）。
  *
- * 本票刻意留空：不向渲染进程暴露任何通道，避免未经入参校验的 API 提前出现。
- * 26 号票必须严格按 `@core/contracts/ipc` 的 15 个 invoke 方法 + 1 个事件
- * 订阅来装配 `window.storiette`。
+ * 只注入白名单 `window.storiette`；`ipcRenderer`、通道名与任意发送能力
+ * 都留在本文档作用域，不进入渲染进程。
  */
-export {}
+const bridge: PreloadBridge = {
+  invoke: (channel, ...args) => ipcRenderer.invoke(channel, ...args),
+  on: (channel, listener) => {
+    ipcRenderer.on(channel, listener)
+  },
+  removeListener: (channel, listener) => {
+    ipcRenderer.removeListener(channel, listener)
+  },
+}
+
+contextBridge.exposeInMainWorld('storiette', createStorietteApi(bridge))
