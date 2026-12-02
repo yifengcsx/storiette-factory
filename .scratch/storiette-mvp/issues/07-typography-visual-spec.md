@@ -1,7 +1,7 @@
 # 07 视觉与排版规范（阅读器）
 
 Type: prototype
-Status: open
+Status: resolved
 Blocked by: 02, 05
 
 ## Question
@@ -19,3 +19,32 @@ Blocked by: 02, 05
 ## 产出
 
 一份 HTML 视觉样张（真实中文故事片段 + 拼音 + 2 张示例插图），存档 `.scratch/storiette-mvp/prototypes/07-typography/`，附规格数值表。会话须调用 prototype 技能。
+
+## Answer
+
+（2026-12-02，HITL；prototype 技能；样张 + 规格表）
+
+决议：
+
+- **方向**：C「大字共读」为底（A/B 留样张对照）；借 A 的 2em 首行缩进与标点紧贴。
+- **字体**：正文与标题 Kaiti SC（回退 KaiTi / STKaiti / Noto Serif CJK SC）；拼音 PingFang SC（覆盖声调符号）。
+- **字号三档**：21 / 24 / 28 px，默认 24；行高 2.0；行宽 560px（约 20–24 汉字/行）；首行缩进 2em；段距 1.4em；页边距 32px 横向 / 44px 顶部 / 128px 底部。
+- **拼音**：逐字 `<ruby>` + 词组 `<span class="word">`；`rt` 55%，`ruby-position: over`，只在 rt 左侧加 0.18em 间距（右侧为 0，保证句末标点紧贴词尾）；颜色 muted；开关 `rt{display:none}`，行高 2.0 零回流。
+- **标点**：句末标点粘在前一个词块内，避免「。」孤行；配合 `line-break: strict`。
+- **插图**：满栏 100%，圆角 10px，无描边、无阴影、无图注；4:3（2048×1536 原图）；上下留白约 1.5×正文行高。
+- **题头**：居中；标题楷体，字号 = 正文 ×1.9；元信息为「年龄带 · 主题标签 · 字数」。
+- **工具栏**：顶部吸顶；返回 / 标题 / 拼音开关 / 字号三档 / 夜间 / 打印。
+- **配色**：背景 #F4F1E8、正文 #2E2A24、次要 #7A7468、强调 #6F7F4F、分隔线 #DCD6C6。
+- **夜间模式**：进本版。手动暖暗色（#262B22 / #E7E9DC / #A6AC97 / #3B4235），图片 `brightness(.82) saturate(.9)`；记住上次选择；不做自动/定时；打印始终浅色。
+- **图注**：不加。
+- **打印**：本票仅保留入口与粗略预览；正式 A4 版式归票 09。
+
+产物：
+
+- `.scratch/storiette-mvp/prototypes/07-typography/index.html`（A/B/C 样张，C 为最终方向；`?variant=C`；辅助状态 `rtgap=12/22`、`night=1`、`size=l`、`pinyin=off`、`spec=1`）
+- `.scratch/storiette-mvp/prototypes/07-typography/spec-notes.md`（终稿规格表、取舍、交接与限制）
+- `assets/scene-01.jpg` / `scene-02.jpg`（票 05 真机图缩到 1200px）
+
+验证：Edge headless 渲染核对 A/B/C；C 的 55% + 0.18em 左距、2em 缩进、标点紧贴均出图；夜间、拼音关、大字号、规格弹窗均出图。未做真实儿童易读性测试。
+
+交接：票 08 落阅读器偏好（字号、夜间）；票 09 落 A4 打印（打印浅色、拼音保留）；票 10 引用视觉规范。

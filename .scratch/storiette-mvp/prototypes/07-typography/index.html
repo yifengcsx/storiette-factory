@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>票 07 · 阅读器视觉样张（原型）</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    --bg: #FBF6EA;
+    --text: #3B3128;
+    --muted: #8A7A66;
+    --accent: #A05A2C;
+    --rule: #E6D9C4;
+    --card: #FFFDF8;
+    --fs-s: 18px; --fs-m: 20px; --fs-l: 23px;
+    --fs: var(--fs-m);
+    --lh: 1.9;
+    --measure: 720px;
+    --indent: 2em;
+    --p-gap: .9em;
+    --rt: 45%;
+    --img-w: 100%;
+    --img-radius: 12px;
+    --img-shadow: 0 12px 30px rgba(90, 62, 43, .12);
+    --img-border: none;
+    --caption: none;
+    --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --font-title: "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", serif;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    transition: background .2s, color .2s;
+  }
+
+  body[data-variant="A"] {
+    --bg: #FBF6EA; --text: #3B3128; --muted: #8A7A66; --accent: #A05A2C;
+    --rule: #E6D9C4; --card: #FFFDF8;
+    --fs-s: 18px; --fs-m: 20px; --fs-l: 23px;
+    --lh: 1.9; --measure: 720px; --indent: 2em; --p-gap: .9em; --rt: 45%;
+    --img-w: 100%; --img-radius: 12px;
+    --img-shadow: 0 12px 30px rgba(90, 62, 43, .12);
+    --img-border: none; --caption: none;
+    --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --font-title: "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", serif;
+  }
+  body[data-variant="B"] {
+    --bg: #FFFFFF; --text: #1F2933; --muted: #6B7A8A; --accent: #3B6E8F;
+    --rule: #E3E8EE; --card: #F7F9FB;
+    --fs-s: 17px; --fs-m: 19px; --fs-l: 22px;
+    --lh: 1.8; --measure: 620px; --indent: 0; --p-gap: 1.1em; --rt: 50%;
+    --img-w: 88%; --img-radius: 6px;
+    --img-shadow: none;
+    --img-border: 1px solid var(--rule); --caption: block;
+    --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --font-title: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  }
+  body[data-variant="C"] {
+    --bg: #F4F1E8; --text: #2E2A24; --muted: #7A7468; --accent: #6F7F4F;
+    --rule: #DCD6C6; --card: #FBF9F2;
+    --fs-s: 21px; --fs-m: 24px; --fs-l: 28px;
+    --lh: 2.0; --measure: 560px; --indent: 2em; --p-gap: 1.4em; --rt: 55%;
+    --img-w: 100%; --img-radius: 10px;
+    --img-shadow: none;
+    --img-border: none; --caption: none;
+    --font-body: "Kaiti SC", "KaiTi", "STKaiti", "Noto Serif CJK SC", serif;
+    --font-title: "Kaiti SC", "KaiTi", "STKaiti", "Noto Serif CJK SC", serif;
+  }
+
+  body[data-size="s"] { --fs: var(--fs-s); }
+  body[data-size="m"] { --fs: var(--fs-m); }
+  body[data-size="l"] { --fs: var(--fs-l); }
+
+  body[data-variant="A"].night {
+    --bg: #2B2620; --text: #EDE4D5; --muted: #B3A38E; --rule: #453C30; --card: #332D25;
+  }
+  body[data-variant="B"].night {
+    --bg: #1C2329; --text: #DCE3EA; --muted: #93A3B2; --rule: #33404B; --card: #232C34;
+  }
+  body[data-variant="C"].night {
+    --bg: #262B22; --text: #E7E9DC; --muted: #A6AC97; --rule: #3B4235; --card: #2E3529;
+  }
+
+  .toolbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    padding: 10px 22px;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--rule);
+    font-size: 13px;
+  }
+  body[data-variant="B"] .toolbar { background: #fff; backdrop-filter: none; }
+  body[data-variant="C"] .toolbar { padding: 12px 22px; }
+  .toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .toolbar-title {
+    color: var(--muted); max-width: 40vw; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap;
+  }
+  .tool {
+    border: 0; background: transparent; color: var(--text);
+    font: inherit; font-size: 13px; padding: 6px 10px;
+    border-radius: 999px; cursor: pointer;
+  }
+  .tool:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .tool[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--accent);
+  }
+  body[data-variant="C"] .tool { font-size: 15px; padding: 8px 12px; }
+  .size-group { display: inline-flex; align-items: center; gap: 2px; }
+
+  .page { max-width: calc(var(--measure) + 64px); margin: 0 auto; padding: 44px 32px 128px; }
+  .story-head { max-width: var(--measure); margin: 0 auto 40px; }
+  .brand {
+    font-size: 11px; letter-spacing: .2em; color: var(--muted);
+    margin-bottom: 18px; text-transform: uppercase;
+  }
+  .story-head h1 {
+    font-family: var(--font-title);
+    font-size: calc(var(--fs) * 1.9);
+    line-height: 1.35;
+    margin: 0 0 .5em;
+    font-weight: 700;
+    letter-spacing: .02em;
+  }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: .55em; align-items: baseline;
+    margin: 0; font-size: calc(var(--fs) * .7); color: var(--muted);
+  }
+  body[data-variant="B"] .story-head {
+    border-bottom: 1px solid var(--rule); padding-bottom: 20px;
+  }
+  body[data-variant="B"] .brand { display: none; }
+  body[data-variant="B"] .meta { font-size: 12px; letter-spacing: .02em; }
+  body[data-variant="C"] .story-head { text-align: center; }
+  body[data-variant="C"] .brand { display: none; }
+  body[data-variant="C"] .meta { justify-content: center; }
+
+  .story { max-width: var(--measure); margin: 0 auto; }
+  .story p {
+    margin: 0 0 var(--p-gap);
+    font-size: var(--fs);
+    line-height: var(--lh);
+    text-indent: var(--indent);
+    text-align: left;
+    line-break: strict;
+    font-family: var(--font-body);
+    letter-spacing: .01em;
+  }
+  .story .word { display: inline-block; text-indent: 0; }
+  .story ruby { ruby-position: over; }
+  .story rt {
+    font-size: var(--rt);
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color: var(--muted);
+    line-height: 1;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+  body[data-variant="C"] .story rt { padding: 0 0 0 .18em; }
+  body[data-variant="C"][data-rtgap="0"] .story rt { padding: 0; }
+  body[data-variant="C"][data-rtgap="12"] .story rt { padding: 0 0 0 .12em; }
+  body[data-variant="C"][data-rtgap="22"] .story rt { padding: 0 0 0 .22em; }
+  body.pinyin-off .story rt { display: none; }
+
+  .story .scene { width: var(--img-w); margin: calc(var(--fs) * 1.5) auto; }
+  .story .scene img {
+    display: block; width: 100%; height: auto;
+    border-radius: var(--img-radius);
+    box-shadow: var(--img-shadow);
+    border: var(--img-border);
+  }
+  body.night .story .scene img { filter: brightness(.82) saturate(.9); }
+  .story .scene figcaption {
+    display: var(--caption);
+    margin-top: .6em;
+    font-size: calc(var(--fs) * .62);
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.5;
+    text-indent: 0;
+  }
+  .story-foot {
+    max-width: var(--measure); margin: 48px auto 0;
+    text-align: center; color: var(--muted);
+    font-size: calc(var(--fs) * .65); letter-spacing: .3em;
+  }
+
+  .switcher {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    z-index: 100; display: flex; align-items: center; gap: 4px;
+    background: #111; color: #fff; border-radius: 999px; padding: 6px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .35);
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    white-space: nowrap;
+  }
+  .switcher button {
+    border: 0; background: transparent; color: #fff;
+    font-size: 14px; padding: 7px 11px; border-radius: 999px; cursor: pointer;
+  }
+  .switcher button:hover { background: rgba(255, 255, 255, .14); }
+  .switcher .proto {
+    font-size: 10px; letter-spacing: .14em; color: #9AE6B4;
+    padding: 0 8px;
+  }
+  #variant-label { font-size: 13px; padding: 0 6px; min-width: 112px; text-align: center; }
+
+  dialog {
+    border: 0; border-radius: 14px; padding: 22px;
+    max-width: min(920px, 92vw); max-height: 82vh; overflow: auto;
+    background: var(--card); color: var(--text);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .3);
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  dialog::backdrop { background: rgba(0, 0, 0, .45); backdrop-filter: blur(3px); }
+  .spec-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
+  .spec-head h2 { margin: 0; font-size: 18px; }
+  .spec-head .tool { border: 1px solid var(--rule); font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; line-height: 1.6; }
+  th { font-weight: 600; }
+  .spec-note { font-size: 12px; color: var(--muted); line-height: 1.7; margin: 16px 0 0; }
+
+  @media (max-width: 760px) {
+    .page { padding: 28px 18px 120px; }
+    .toolbar { padding: 8px 12px; }
+    .toolbar-title { display: none; }
+    .story-head h1 { font-size: calc(var(--fs) * 1.5); }
+    .switcher .proto { display: none; }
+  }
+
+  @media print {
+    .toolbar, .switcher, dialog { display: none !important; }
+    body { background: #fff; color: #111; }
+    .page { padding: 0; max-width: none; }
+    .story-head, .story, .story-foot { max-width: none; }
+    .story .scene { width: 80%; }
+    @page { size: A4; margin: 18mm; }
+  }
+</style>
+</head>
+<body class="pinyin-on" data-variant="A" data-size="m">
+  <header class="toolbar">
+    <div class="toolbar-left">
+      <button class="tool" data-action="back" title="原型：不接线">← 书架</button>
+      <span class="toolbar-title">屋顶上的灯笼</span>
+    </div>
+    <div class="toolbar-right">
+      <button class="tool" data-action="pinyin" aria-pressed="true">拼音：开</button>
+      <span class="size-group" role="group" aria-label="字号">
+        <button class="tool" data-size="s" aria-pressed="false">小</button>
+        <button class="tool" data-size="m" aria-pressed="true">中</button>
+        <button class="tool" data-size="l" aria-pressed="false">大</button>
+      </span>
+      <button class="tool" data-action="night" aria-pressed="false">夜间</button>
+      <button class="tool" data-action="print">打印</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="story-head">
+      <div class="brand">小故事工坊 · 阅读器</div>
+      <h1>屋顶上的灯笼</h1>
+      <p class="meta">
+        <span>6–7 岁</span><span>·</span>
+        <span>勇气 / 怕与安全感</span><span>·</span>
+        <span>约 <span id="wordcount">381</span> 字</span>
+      </p>
+    </div>
+    <article class="story" lang="zh-CN" id="story">
+      <p><span class="word"><ruby>雪<rt>xuě</rt></ruby></span><span class="word"><ruby>停<rt>tíng</rt></ruby><ruby>了<rt>le</rt></ruby>，</span><span class="word"><ruby>森<rt>sēn</rt></ruby><ruby>林<rt>lín</rt></ruby></span><span class="word"><ruby>里<rt>lǐ</rt></ruby></span><span class="word"><ruby>静<rt>jìng</rt></ruby></span><span class="word"><ruby>得<rt>de</rt></ruby></span><span class="word"><ruby>能<rt>néng</rt></ruby></span><span class="word"><ruby>听<rt>tīng</rt></ruby><ruby>见<rt>jiàn</rt></ruby></span><span class="word"><ruby>月<rt>yuè</rt></ruby><ruby>光<rt>guāng</rt></ruby></span><span class="word"><ruby>落<rt>luò</rt></ruby><ruby>在<rt>zài</rt></ruby></span><span class="word"><ruby>树<rt>shù</rt></ruby><ruby>枝<rt>zhī</rt></ruby><ruby>上<rt>shàng</rt></ruby></span><span class="word"><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>声<rt>shēng</rt></ruby><ruby>音<rt>yīn</rt></ruby>。</span></p>
+      <p><span class="word"><ruby>小<rt>xiǎo</rt></ruby></span><span class="word"><ruby>狐<rt>hú</rt></ruby><ruby>狸<rt>li</rt></ruby></span><span class="word"><ruby>阿<rt>ā</rt></ruby></span><span class="word"><ruby>橙<rt>chéng</rt></ruby></span><span class="word"><ruby>围<rt>wéi</rt></ruby></span><span class="word"><ruby>着<rt>zhe</rt></ruby></span><span class="word"><ruby>红<rt>hóng</rt></ruby></span><span class="word"><ruby>围<rt>wéi</rt></ruby><ruby>巾<rt>jīn</rt></ruby>，</span><span class="word"><ruby>在<rt>zài</rt></ruby></span><span class="word"><ruby>门<rt>mén</rt></ruby><ruby>口<rt>kǒu</rt></ruby></span><span class="word"><ruby>捡<rt>jiǎn</rt></ruby><ruby>到<rt>dào</rt></ruby></span><span class="word"><ruby>一<rt>yì</rt></ruby><ruby>盏<rt>zhǎn</rt></ruby></span><span class="word"><ruby>暖<rt>nuǎn</rt></ruby></span><span class="word"><ruby>黄<rt>huáng</rt></ruby></span><span class="word"><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>小<rt>xiǎo</rt></ruby></span><span class="word"><ruby>灯<rt>dēng</rt></ruby><ruby>笼<rt>long</rt></ruby>。</span><span class="word"><ruby>灯<rt>dēng</rt></ruby><ruby>笼<rt>long</rt></ruby></span><span class="word"><ruby>下<rt>xià</rt></ruby><ruby>压<rt>yā</rt></ruby></span><span class="word"><ruby>着<rt>zhe</rt></ruby></span><span class="word"><ruby>一<rt>yì</rt></ruby><ruby>张<rt>zhāng</rt></ruby></span><span class="word"><ruby>纸<rt>zhǐ</rt></ruby><ruby>条<rt>tiáo</rt></ruby>：</span><span class="word"><ruby>请<rt>qǐng</rt></ruby></span><span class="word"><ruby>送<rt>sòng</rt></ruby><ruby>到<rt>dào</rt></ruby></span><span class="word"><ruby>屋<rt>wū</rt></ruby><ruby>顶<rt>dǐng</rt></ruby></span><span class="word"><ruby>上<rt>shàng</rt></ruby>。</span><span class="word"><ruby>纸<rt>zhǐ</rt></ruby><ruby>条<rt>tiáo</rt></ruby></span><span class="word"><ruby>上<rt>shàng</rt></ruby></span><span class="word"><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>字<rt>zì</rt></ruby></span><span class="word"><ruby>歪<rt>wāi</rt></ruby><ruby>歪<rt>wāi</rt></ruby><ruby>扭<rt>niǔ</rt></ruby><ruby>扭<rt>niǔ</rt></ruby>，</span><span class="word"><ruby>像<rt>xiàng</rt></ruby></span><span class="word"><ruby>被<rt>bèi</rt></ruby></span><span class="word"><ruby>风<rt>fēng</rt></ruby></span><span class="word"><ruby>吹<rt>chuī</rt></ruby></span><span class="word"><ruby>过<rt>guò</rt></ruby>。</span></p>
+      <p>“<span class="word"><ruby>屋<rt>wū</rt></ruby><ruby>顶<rt>dǐng</rt></ruby>？”</span><span class="word"><ruby>阿<rt>ā</rt></ruby></span><span class="word"><ruby>橙<rt>chéng</rt></ruby></span><span class="word"><ruby>抬<rt>tái</rt></ruby><ruby>头<rt>tóu</rt></ruby>，</span><span class="word"><ruby>只<rt>zhǐ</rt></ruby></span><span class="word"><ruby>看<rt>kàn</rt></ruby><ruby>见<rt>jiàn</rt></ruby></span><span class="word"><ruby>黑<rt>hēi</rt></ruby><ruby>黑<rt>hēi</rt></ruby><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>树<rt>shù</rt></ruby></span><span class="word"><ruby>影<rt>yǐng</rt></ruby>。</span><span class="word"><ruby>他<rt>tā</rt></ruby></span><span class="word"><ruby>摸<rt>mō</rt></ruby><ruby>了<rt>le</rt></ruby></span><span class="word"><ruby>摸<rt>mō</rt></ruby></span><span class="word"><ruby>围<rt>wéi</rt></ruby><ruby>巾<rt>jīn</rt></ruby>，</span><span class="word"><ruby>把<rt>bǎ</rt></ruby></span><span class="word"><ruby>灯<rt>dēng</rt></ruby><ruby>笼<rt>long</rt></ruby></span><span class="word"><ruby>举<rt>jǔ</rt></ruby></span><span class="word"><ruby>高<rt>gāo</rt></ruby>，</span><span class="word"><ruby>灯<rt>dēng</rt></ruby></span><span class="word"><ruby>芯<rt>xīn</rt></ruby></span><span class="word"><ruby>轻<rt>qīng</rt></ruby><ruby>轻<rt>qīng</rt></ruby></span><span class="word"><ruby>跳<rt>tiào</rt></ruby><ruby>了<rt>le</rt></ruby></span><span class="word"><ruby>一<rt>yí</rt></ruby><ruby>下<rt>xià</rt></ruby>。</span></p>
+      <p><span class="word"><ruby>他<rt>tā</rt></ruby></span><span class="word"><ruby>沿<rt>yán</rt></ruby><ruby>着<rt>zhe</rt></ruby></span><span class="word"><ruby>小<rt>xiǎo</rt></ruby><ruby>河<rt>hé</rt></ruby></span><span class="word"><ruby>走<rt>zǒu</rt></ruby>，</span><span class="word"><ruby>雪<rt>xuě</rt></ruby><ruby>地<rt>dì</rt></ruby></span><span class="word"><ruby>发<rt>fā</rt></ruby><ruby>出<rt>chū</rt></ruby></span>“<span class="word"><ruby>咯<rt>gē</rt></ruby><ruby>吱<rt>zhī</rt></ruby></span><span class="word"><ruby>咯<rt>gē</rt></ruby><ruby>吱<rt>zhī</rt></ruby>”</span><span class="word"><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>响<rt>xiǎng</rt></ruby><ruby>声<rt>shēng</rt></ruby>。</span><span class="word"><ruby>风<rt>fēng</rt></ruby></span><span class="word"><ruby>把<rt>bǎ</rt></ruby></span><span class="word"><ruby>围<rt>wéi</rt></ruby><ruby>巾<rt>jīn</rt></ruby></span><span class="word"><ruby>吹<rt>chuī</rt></ruby><ruby>得<rt>de</rt></ruby></span><span class="word"><ruby>飘<rt>piāo</rt></ruby><ruby>起<rt>qǐ</rt></ruby><ruby>来<rt>lái</rt></ruby>，</span><span class="word"><ruby>灯<rt>dēng</rt></ruby><ruby>笼<rt>long</rt></ruby></span><span class="word"><ruby>却<rt>què</rt></ruby></span><span class="word"><ruby>一<rt>yì</rt></ruby><ruby>直<rt>zhí</rt></ruby></span><span class="word"><ruby>亮<rt>liàng</rt></ruby></span><span class="word"><ruby>着<rt>zhe</rt></ruby>。</span></p>
+      <figure class="scene"><img src="assets/scene-01.jpg" alt="小狐狸阿橙在雪地里举起暖黄的小灯笼"><figcaption>场景一 · 小狐狸阿橙在雪地里举起暖黄的小灯笼</figcaption></figure>
+      <p><span class="word"><ruby>走<rt>zǒu</rt></ruby><ruby>到<rt>dào</rt></ruby></span><span class="word"><ruby>小<rt>xiǎo</rt></ruby></span><span class="word"><ruby>镇<rt>zhèn</rt></ruby></span><span class="word"><ruby>边<rt>biān</rt></ruby>，</span><span class="word"><ruby>阿<rt>ā</rt></ruby></span><span class="word"><ruby>橙<rt>chéng</rt></ruby></span><span class="word"><ruby>遇<rt>yù</rt></ruby><ruby>见<rt>jiàn</rt></ruby></span><span class="word"><ruby>一<rt>yì</rt></ruby><ruby>只<rt>zhī</rt></ruby></span><span class="word"><ruby>小<rt>xiǎo</rt></ruby></span><span class="word"><ruby>刺<rt>cì</rt></ruby><ruby>猬<rt>wei</rt></ruby>。</span><span class="word"><ruby>小<rt>xiǎo</rt></ruby></span><span class="word"><ruby>刺<rt>cì</rt></ruby><ruby>猬<rt>wei</rt></ruby></span><span class="word"><ruby>缩<rt>suō</rt></ruby><ruby>成<rt>chéng</rt></ruby><ruby>一<rt>yì</rt></ruby><ruby>团<rt>tuán</rt></ruby></span><span class="word"><ruby>说<rt>shuō</rt></ruby>：</span>“<span class="word"><ruby>屋<rt>wū</rt></ruby><ruby>顶<rt>dǐng</rt></ruby></span><span class="word"><ruby>那<rt>nà</rt></ruby><ruby>么<rt>me</rt></ruby></span><span class="word"><ruby>高<rt>gāo</rt></ruby>，</span><span class="word"><ruby>你<rt>nǐ</rt></ruby></span><span class="word"><ruby>上<rt>shàng</rt></ruby></span><span class="word"><ruby>不<rt>bú</rt></ruby><ruby>去<rt>qù</rt></ruby></span><span class="word"><ruby>的<rt>de</rt></ruby>。”</span><span class="word"><ruby>说<rt>shuō</rt></ruby></span><span class="word"><ruby>完<rt>wán</rt></ruby>，</span><span class="word"><ruby>它<rt>tā</rt></ruby></span><span class="word"><ruby>缩<rt>suō</rt></ruby><ruby>成<rt>chéng</rt></ruby></span><span class="word"><ruby>一<rt>yí</rt></ruby><ruby>个<rt>gè</rt></ruby></span><span class="word"><ruby>圆<rt>yuán</rt></ruby></span><span class="word"><ruby>圆<rt>yuán</rt></ruby></span><span class="word"><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>小<rt>xiǎo</rt></ruby></span><span class="word"><ruby>球<rt>qiú</rt></ruby>。</span></p>
+      <p><span class="word"><ruby>阿<rt>ā</rt></ruby></span><span class="word"><ruby>橙<rt>chéng</rt></ruby></span><span class="word"><ruby>没<rt>méi</rt></ruby><ruby>有<rt>yǒu</rt></ruby></span><span class="word"><ruby>回<rt>huí</rt></ruby><ruby>头<rt>tóu</rt></ruby>。</span><span class="word"><ruby>他<rt>tā</rt></ruby></span><span class="word"><ruby>找<rt>zhǎo</rt></ruby><ruby>到<rt>dào</rt></ruby></span><span class="word"><ruby>一<rt>yí</rt></ruby><ruby>架<rt>jià</rt></ruby></span><span class="word"><ruby>靠<rt>kào</rt></ruby><ruby>在<rt>zài</rt></ruby></span><span class="word"><ruby>墙<rt>qiáng</rt></ruby></span><span class="word"><ruby>边<rt>biān</rt></ruby></span><span class="word"><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>旧<rt>jiù</rt></ruby></span><span class="word"><ruby>梯<rt>tī</rt></ruby><ruby>子<rt>zi</rt></ruby>，</span><span class="word"><ruby>一<rt>yì</rt></ruby></span><span class="word"><ruby>级<rt>jí</rt></ruby></span><span class="word"><ruby>一<rt>yì</rt></ruby></span><span class="word"><ruby>级<rt>jí</rt></ruby></span><span class="word"><ruby>往<rt>wǎng</rt></ruby><ruby>上<rt>shàng</rt></ruby></span><span class="word"><ruby>爬<rt>pá</rt></ruby>。</span><span class="word"><ruby>梯<rt>tī</rt></ruby><ruby>子<rt>zi</rt></ruby></span>“<span class="word"><ruby>吱<rt>zhī</rt></ruby></span><span class="word"><ruby>呀<rt>ya</rt></ruby>”</span><span class="word"><ruby>响<rt>xiǎng</rt></ruby>，</span><span class="word"><ruby>他<rt>tā</rt></ruby></span><span class="word"><ruby>把<rt>bǎ</rt></ruby></span><span class="word"><ruby>灯<rt>dēng</rt></ruby><ruby>笼<rt>long</rt></ruby></span><span class="word"><ruby>咬<rt>yǎo</rt></ruby></span><span class="word"><ruby>在<rt>zài</rt></ruby></span><span class="word"><ruby>嘴<rt>zuǐ</rt></ruby></span><span class="word"><ruby>里<rt>lǐ</rt></ruby>，</span><span class="word"><ruby>两<rt>liǎng</rt></ruby></span><span class="word"><ruby>只<rt>zhī</rt></ruby></span><span class="word"><ruby>爪<rt>zhuǎ</rt></ruby><ruby>子<rt>zi</rt></ruby></span><span class="word"><ruby>抓<rt>zhuā</rt></ruby><ruby>紧<rt>jǐn</rt></ruby></span><span class="word"><ruby>横<rt>héng</rt></ruby><ruby>木<rt>mù</rt></ruby>。</span><span class="word"><ruby>爬<rt>pá</rt></ruby><ruby>到<rt>dào</rt></ruby></span><span class="word"><ruby>一<rt>yí</rt></ruby><ruby>半<rt>bàn</rt></ruby>，</span><span class="word"><ruby>梯<rt>tī</rt></ruby><ruby>子<rt>zi</rt></ruby></span><span class="word"><ruby>晃<rt>huàng</rt></ruby><ruby>了<rt>le</rt></ruby></span><span class="word"><ruby>一<rt>yí</rt></ruby><ruby>下<rt>xià</rt></ruby>，</span><span class="word"><ruby>阿<rt>ā</rt></ruby></span><span class="word"><ruby>橙<rt>chéng</rt></ruby></span><span class="word"><ruby>屏<rt>píng</rt></ruby></span><span class="word"><ruby>住<rt>zhù</rt></ruby></span><span class="word"><ruby>呼<rt>hū</rt></ruby><ruby>吸<rt>xī</rt></ruby>，</span><span class="word"><ruby>把<rt>bǎ</rt></ruby></span><span class="word"><ruby>灯<rt>dēng</rt></ruby><ruby>笼<rt>long</rt></ruby></span><span class="word"><ruby>抱<rt>bào</rt></ruby></span><span class="word"><ruby>得<rt>de</rt></ruby></span><span class="word"><ruby>更<rt>gèng</rt></ruby><ruby>紧<rt>jǐn</rt></ruby>。</span></p>
+      <p><span class="word"><ruby>屋<rt>wū</rt></ruby><ruby>顶<rt>dǐng</rt></ruby></span><span class="word"><ruby>上<rt>shàng</rt></ruby>，</span><span class="word"><ruby>小<rt>xiǎo</rt></ruby></span><span class="word"><ruby>兔<rt>tù</rt></ruby><ruby>子<rt>zi</rt></ruby></span><span class="word"><ruby>正<rt>zhèng</rt></ruby></span><span class="word"><ruby>等<rt>děng</rt></ruby><ruby>着<rt>zhe</rt></ruby>。</span><span class="word"><ruby>她<rt>tā</rt></ruby></span><span class="word"><ruby>背<rt>bēi</rt></ruby></span><span class="word"><ruby>着<rt>zhe</rt></ruby></span><span class="word"><ruby>邮<rt>yóu</rt></ruby><ruby>包<rt>bāo</rt></ruby>，</span><span class="word"><ruby>身<rt>shēn</rt></ruby><ruby>边<rt>biān</rt></ruby></span><span class="word"><ruby>摊<rt>tān</rt></ruby><ruby>着<rt>zhe</rt></ruby></span><span class="word"><ruby>许<rt>xǔ</rt></ruby><ruby>多<rt>duō</rt></ruby></span><span class="word"><ruby>没<rt>méi</rt></ruby><ruby>有<rt>yǒu</rt></ruby></span><span class="word"><ruby>送<rt>sòng</rt></ruby><ruby>出<rt>chū</rt></ruby></span><span class="word"><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>信<rt>xìn</rt></ruby>。</span></p>
+      <figure class="scene"><img src="assets/scene-02.jpg" alt="小兔子背着邮包，在屋顶上等信"><figcaption>场景二 · 小兔子背着邮包，在屋顶上等信</figcaption></figure>
+      <p>“<span class="word"><ruby>这<rt>zhè</rt></ruby></span><span class="word"><ruby>是<rt>shì</rt></ruby></span><span class="word"><ruby>你<rt>nǐ</rt></ruby><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>灯<rt>dēng</rt></ruby><ruby>笼<rt>long</rt></ruby></span><span class="word"><ruby>吗<rt>ma</rt></ruby>？”</span><span class="word"><ruby>阿<rt>ā</rt></ruby></span><span class="word"><ruby>橙<rt>chéng</rt></ruby></span><span class="word"><ruby>问<rt>wèn</rt></ruby>。</span><span class="word"><ruby>小<rt>xiǎo</rt></ruby></span><span class="word"><ruby>兔<rt>tù</rt></ruby><ruby>子<rt>zi</rt></ruby></span><span class="word"><ruby>摇<rt>yáo</rt></ruby></span><span class="word"><ruby>摇<rt>yáo</rt></ruby></span><span class="word"><ruby>头<rt>tóu</rt></ruby>，</span><span class="word"><ruby>笑<rt>xiào</rt></ruby><ruby>了<rt>le</rt></ruby>：</span>“<span class="word"><ruby>不<rt>bú</rt></ruby><ruby>是<rt>shì</rt></ruby></span><span class="word"><ruby>我<rt>wǒ</rt></ruby><ruby>的<rt>de</rt></ruby>，</span><span class="word"><ruby>是<rt>shì</rt></ruby></span><span class="word"><ruby>给<rt>gěi</rt></ruby></span><span class="word"><ruby>每<rt>měi</rt></ruby></span><span class="word"><ruby>一<rt>yí</rt></ruby><ruby>个<rt>gè</rt></ruby></span><span class="word"><ruby>怕<rt>pà</rt></ruby></span><span class="word"><ruby>黑<rt>hēi</rt></ruby></span><span class="word"><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>人<rt>rén</rt></ruby><ruby>的<rt>de</rt></ruby>。”</span><span class="word"><ruby>她<rt>tā</rt></ruby></span><span class="word"><ruby>把<rt>bǎ</rt></ruby></span><span class="word"><ruby>一<rt>yì</rt></ruby><ruby>封<rt>fēng</rt></ruby><ruby>信<rt>xìn</rt></ruby></span><span class="word"><ruby>放<rt>fàng</rt></ruby><ruby>进<rt>jìn</rt></ruby></span><span class="word"><ruby>阿<rt>ā</rt></ruby></span><span class="word"><ruby>橙<rt>chéng</rt></ruby></span><span class="word"><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>口<rt>kǒu</rt></ruby><ruby>袋<rt>dài</rt></ruby>：</span>“<span class="word"><ruby>这<rt>zhè</rt></ruby></span><span class="word"><ruby>一<rt>yì</rt></ruby><ruby>封<rt>fēng</rt></ruby>，</span><span class="word"><ruby>送<rt>sòng</rt></ruby><ruby>给<rt>gěi</rt></ruby></span><span class="word"><ruby>你<rt>nǐ</rt></ruby>。”</span></p>
+      <p><span class="word"><ruby>月<rt>yuè</rt></ruby><ruby>亮<rt>liang</rt></ruby></span><span class="word"><ruby>升<rt>shēng</rt></ruby><ruby>起<rt>qǐ</rt></ruby><ruby>来<rt>lái</rt></ruby>，</span><span class="word"><ruby>灯<rt>dēng</rt></ruby><ruby>笼<rt>long</rt></ruby></span><span class="word"><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>光<rt>guāng</rt></ruby></span><span class="word"><ruby>顺<rt>shùn</rt></ruby><ruby>着<rt>zhe</rt></ruby></span><span class="word"><ruby>屋<rt>wū</rt></ruby><ruby>顶<rt>dǐng</rt></ruby>，</span><span class="word"><ruby>照<rt>zhào</rt></ruby><ruby>到<rt>dào</rt></ruby></span><span class="word"><ruby>一<rt>yì</rt></ruby><ruby>条<rt>tiáo</rt></ruby></span><span class="word"><ruby>回<rt>huí</rt></ruby><ruby>家<rt>jiā</rt></ruby></span><span class="word"><ruby>的<rt>de</rt></ruby></span><span class="word"><ruby>小<rt>xiǎo</rt></ruby></span><span class="word"><ruby>路<rt>lù</rt></ruby><ruby>上<rt>shang</rt></ruby>。</span><span class="word"><ruby>阿<rt>ā</rt></ruby></span><span class="word"><ruby>橙<rt>chéng</rt></ruby></span><span class="word"><ruby>把<rt>bǎ</rt></ruby></span><span class="word"><ruby>围<rt>wéi</rt></ruby><ruby>巾<rt>jīn</rt></ruby></span><span class="word"><ruby>分<rt>fēn</rt></ruby></span><span class="word"><ruby>了<rt>le</rt></ruby></span><span class="word"><ruby>一<rt>yí</rt></ruby><ruby>半<rt>bàn</rt></ruby></span><span class="word"><ruby>给<rt>gěi</rt></ruby></span><span class="word"><ruby>小<rt>xiǎo</rt></ruby></span><span class="word"><ruby>兔<rt>tù</rt></ruby><ruby>子<rt>zi</rt></ruby>，</span><span class="word"><ruby>两<rt>liǎng</rt></ruby></span><span class="word"><ruby>个<rt>ge</rt></ruby><ruby>人<rt>rén</rt></ruby></span><span class="word"><ruby>并<rt>bìng</rt></ruby><ruby>排<rt>pái</rt></ruby></span><span class="word"><ruby>坐<rt>zuò</rt></ruby></span><span class="word"><ruby>着<rt>zhe</rt></ruby>，</span><span class="word"><ruby>看<rt>kàn</rt></ruby></span><span class="word"><ruby>雪<rt>xuě</rt></ruby></span><span class="word"><ruby>一<rt>yì</rt></ruby><ruby>点<rt>diǎn</rt></ruby></span><span class="word"><ruby>一<rt>yì</rt></ruby><ruby>点<rt>diǎn</rt></ruby></span><span class="word"><ruby>亮<rt>liàng</rt></ruby></span><span class="word"><ruby>起<rt>qǐ</rt></ruby><ruby>来<rt>lái</rt></ruby>。</span></p>
+    </article>
+    <div class="story-foot">— 完 —</div>
+  </main>
+
+  <div class="switcher" role="group" aria-label="原型变体切换">
+    <span class="proto">PROTOTYPE · 票 07</span>
+    <button id="prev" aria-label="上一个变体">←</button>
+    <span id="variant-label">A（绘本纸感）</span>
+    <button id="next" aria-label="下一个变体">→</button>
+    <button id="spec-open">规格</button>
+  </div>
+
+  <dialog id="spec-dialog">
+    <div class="spec-head">
+      <h2>变体规格数值</h2>
+      <button class="tool" id="spec-close">关闭</button>
+    </div>
+    <table>
+      <thead>
+        <tr><th>参数</th><th>A 绘本纸感</th><th>B 清爽教科书</th><th>C 大字共读</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>正文字体</td><td>PingFang SC</td><td>PingFang SC</td><td>Kaiti SC</td></tr>
+        <tr><td>标题字体</td><td>Songti SC</td><td>PingFang SC</td><td>Kaiti SC</td></tr>
+        <tr><td>字号 小 / 中 / 大</td><td>18 / 20 / 23 px</td><td>17 / 19 / 22 px</td><td>21 / 24 / 28 px</td></tr>
+        <tr><td>行高</td><td>1.9</td><td>1.8</td><td>2.0</td></tr>
+        <tr><td>行宽 max-width</td><td>720 px（约 33–36 字）</td><td>620 px（约 31–33 字）</td><td>560 px（约 22–24 字）</td></tr>
+        <tr><td>首行缩进</td><td>2em</td><td>无</td><td>2em（借 A）</td></tr>
+        <tr><td>段距</td><td>0.9em</td><td>1.1em</td><td>1.4em</td></tr>
+        <tr><td>页边距</td><td colspan="3">32px 横向 / 44px 顶部 / 128px 底部（三变体相同）</td></tr>
+        <tr><td>拼音 rt / 基线</td><td>45%，over</td><td>50%，over</td><td>55% + 0.18em 左距，over</td></tr>
+        <tr><td>插图</td><td>满栏 100%，圆角 12px，无图注</td><td>88% 居中，描边，有图注</td><td>满栏 100%，圆角 10px，无图注</td></tr>
+        <tr><td>头部</td><td>品牌 + 左对齐标题</td><td>左对齐标题 + 分隔线</td><td>居中大标题</td></tr>
+        <tr><td>背景 / 文字</td><td>#FBF6EA / #3B3128</td><td>#FFFFFF / #1F2933</td><td>#F4F1E8 / #2E2A24</td></tr>
+        <tr><td>夜间</td><td colspan="3">进本版：手动暖暗色（不做自动/定时），记住上次选择；打印始终浅色</td></tr>
+      </tbody>
+    </table>
+    <p class="spec-note">
+      拼音由 pinyin-pro 3.29.5 生成，示例做了少量词组级覆盖（如「静得」「背着」「灯笼」「小兔子」）；成稿仍需人工校对（票 02）。
+      拼音开关在各变体 line-height ≥ 1.7 下零回流。插图来自票 05 真机试跑，已缩到 1200px 宽用于样张。
+      最终采用 C（Kaiti），借 A 的首行缩进 2em 与标点紧贴：拼音间距只加在 rt 左侧；夜间进本版（手动），图注不加。
+      打印仅为粗略预览，正式版式归票 09。
+    </p>
+  </dialog>
+
+<script>
+  const variants = [
+    { key: 'A', name: '绘本纸感' },
+    { key: 'B', name: '清爽教科书' },
+    { key: 'C', name: '大字共读' },
+  ];
+  const params = new URLSearchParams(location.search);
+  const initial = (params.get('variant') || 'A').toUpperCase();
+  let idx = variants.findIndex((v) => v.key === initial);
+  if (idx < 0) idx = 0;
+  const body = document.body;
+  const label = document.getElementById('variant-label');
+
+  function render() {
+    const v = variants[idx];
+    body.dataset.variant = v.key;
+    label.textContent = v.key + '（' + v.name + '）';
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set('variant', v.key);
+      history.replaceState(null, '', url);
+    } catch (_) { /* file:// 某些环境不允许改写，忽略 */ }
+  }
+  function cycle(dir) {
+    idx = (idx + dir + variants.length) % variants.length;
+    render();
+  }
+  document.getElementById('prev').addEventListener('click', () => cycle(-1));
+  document.getElementById('next').addEventListener('click', () => cycle(1));
+  document.addEventListener('keydown', (e) => {
+    if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]')) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); cycle(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); cycle(1); }
+  });
+
+  const pinyinBtn = document.querySelector('[data-action="pinyin"]');
+  pinyinBtn.addEventListener('click', () => {
+    const off = body.classList.toggle('pinyin-off');
+    pinyinBtn.setAttribute('aria-pressed', String(!off));
+    pinyinBtn.textContent = off ? '拼音：关' : '拼音：开';
+  });
+
+  document.querySelectorAll('[data-size]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      body.dataset.size = btn.dataset.size;
+      document.querySelectorAll('[data-size]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
+    });
+  });
+
+  const nightBtn = document.querySelector('[data-action="night"]');
+  nightBtn.addEventListener('click', () => {
+    const on = body.classList.toggle('night');
+    nightBtn.setAttribute('aria-pressed', String(on));
+  });
+
+  document.querySelector('[data-action="print"]').addEventListener('click', () => window.print());
+  document.querySelector('[data-action="back"]').addEventListener('click', () => { /* 原型不接线 */ });
+
+  const dialog = document.getElementById('spec-dialog');
+  document.getElementById('spec-open').addEventListener('click', () => dialog.showModal());
+  document.getElementById('spec-close').addEventListener('click', () => dialog.close());
+
+  if (params.get('pinyin') === 'off') {
+    body.classList.add('pinyin-off');
+    pinyinBtn.setAttribute('aria-pressed', 'false');
+    pinyinBtn.textContent = '拼音：关';
+  }
+  if (params.get('night') === '1') {
+    body.classList.add('night');
+    nightBtn.setAttribute('aria-pressed', 'true');
+  }
+  const sizeParam = params.get('size');
+  if (sizeParam === 's' || sizeParam === 'm' || sizeParam === 'l') {
+    body.dataset.size = sizeParam;
+    document.querySelectorAll('[data-size]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.size === sizeParam));
+    });
+  }
+  if (params.get('spec') === '1') dialog.showModal();
+  const rtgap = params.get('rtgap');
+  if (['0', '12', '18', '22'].includes(rtgap)) body.dataset.rtgap = rtgap;
+
+  render();
+</script>
+</body>
+</html>
