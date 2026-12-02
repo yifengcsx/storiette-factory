@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ERROR_CODES, serviceError } from '../contracts/errors'
 import { storyImageUrl } from '../contracts/urls'
-import { countCjkHan } from '../validation/cjk-count'
 import {
   createHarness,
+  DEFAULT_WORD_COUNT,
   deferred,
   generatedImage,
   illustrationEvents,
@@ -111,7 +111,7 @@ describe('合法 fixture 的完整管线（验收 1）', () => {
     expect(summary.title).toBe(makeRawStory().title)
     expect(summary.mainTag).toBe('友谊')
     expect(summary.subTags).toEqual(['分享'])
-    expect(summary.wordCount).toBe(countCjkHan(makeRawStory().paragraphs.join('')))
+    expect(summary.wordCount).toBe(DEFAULT_WORD_COUNT)
     expect(summary.createdAt).toBe('2026-12-02T12:00:00.000Z')
     expect(summary.coverUrl).toBe(storyImageUrl(generationId, '0.png'))
   })
@@ -143,7 +143,7 @@ describe('成品字段完整（验收 13）', () => {
       mainTag: raw.main_tag,
       subTags: raw.sub_tags,
       endingForm: raw.ending_form,
-      wordCount: countCjkHan(raw.paragraphs.join('')),
+      wordCount: DEFAULT_WORD_COUNT,
       textModel: 'test-model',
       imageModel: 'wan2.7-image',
       promptVersion: '1',

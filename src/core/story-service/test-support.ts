@@ -53,6 +53,9 @@ export const DEFAULT_PARAGRAPHS: readonly string[] = Array.from(
   (_, index) => `${PARAGRAPH}这是第${['一', '二', '三', '四', '五', '六'][index]}次相遇。`,
 )
 
+/** 上面 6 段的 CJK 汉字总数（手算，避免用被测函数自证）。 */
+export const DEFAULT_WORD_COUNT = 378
+
 export const DEFAULT_SCENES: RawStoryOutput['scenes'] = [
   {
     after_paragraph: 2,

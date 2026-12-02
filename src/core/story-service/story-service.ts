@@ -39,6 +39,8 @@ import { validateStory, type ValidateStoryInput } from '../validation/validate-s
 import { createGenerationEvents, type GenerationEventListener } from './events'
 import {
   allScenesDecided,
+  canRetryScene,
+  canSkipScene,
   createSceneSlots,
   readyScenes,
   runScene,
@@ -501,7 +503,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       throw invalidStateError('生成正在保存，请稍候')
     }
     const scene = findScene(session, input.sceneIndex)
-    if (scene === null || scene.status !== 'failed') {
+    if (scene === null || !canRetryScene(scene)) {
       throw invalidStateError('该插图当前不可重试')
     }
     const context = createIllustrationContext(session)
@@ -526,10 +528,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       throw invalidStateError('生成正在保存，请稍候')
     }
     const scene = findScene(session, input.sceneIndex)
-    if (scene === null || scene.status !== 'failed') {
-      throw invalidStateError('该插图当前不可跳过')
-    }
-    if (scene.attempt < 2) {
+    if (scene === null || !canSkipScene(scene)) {
       throw invalidStateError('插图连续失败 2 次后才能跳过')
     }
 
@@ -581,6 +580,12 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
 
     releaseSession(session)
     cancelledIds.add(session.id)
+    if (cancelledIds.size > 20) {
+      const oldest = cancelledIds.values().next().value
+      if (oldest !== undefined) {
+        cancelledIds.delete(oldest)
+      }
+    }
     deps.logger.info('story.cancelled', { generationId: session.id })
     events.emit({ type: 'cancelled', generationId: session.id })
   }

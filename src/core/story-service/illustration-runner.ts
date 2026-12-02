@@ -35,6 +35,16 @@ export function createSceneSlots(scenes: readonly RawStoryScene[]): SceneSlot[] 
   }))
 }
 
+/** 手动重试单张：仅 failed 场景；attempt 由 `runScene` 递增。 */
+export function canRetryScene(scene: SceneSlot): boolean {
+  return scene.status === 'failed'
+}
+
+/** 跳过单张：连续失败 2 次（首张 attempt=1，手动重试后=2）才允许；UI 额外约束最后一张。 */
+export function canSkipScene(scene: SceneSlot): boolean {
+  return scene.status === 'failed' && scene.attempt >= 2
+}
+
 export function allScenesDecided(scenes: readonly SceneSlot[]): boolean {
   return scenes.every((scene) => scene.status !== 'pending' && scene.status !== 'generating')
 }

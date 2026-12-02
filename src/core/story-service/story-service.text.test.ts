@@ -203,6 +203,7 @@ describe('文本阶段（spec §3、§4.3、§4.4）', () => {
 
   it('通过闸门的故事字数按 CJK 口径落在硬边界内', () => {
     const count = countCjkHan(makeRawStory().paragraphs.join(''))
+    expect(count).toBe(378)
     expect(count).toBeGreaterThanOrEqual(300)
     expect(count).toBeLessThanOrEqual(800)
   })
