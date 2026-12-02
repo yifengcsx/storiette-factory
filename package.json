@@ -27,6 +27,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "electron": "45.5.0",
     "electron-vite": "^6.0.0",
+    "pdfjs-dist": "6.5.438",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",
