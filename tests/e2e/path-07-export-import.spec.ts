@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   FAKE_IMAGE_API_KEY,
@@ -14,7 +14,7 @@ import {
   test,
   type Harness,
 } from './fixtures'
-import { readDialogLog } from './dialog-stubs'
+import { installDialogStubs, readDialogLog } from './dialog-stubs'
 import {
   backToLibrary,
   expectImportDone,
@@ -93,7 +93,7 @@ async function withFreshProfile(fn: (target: Harness) => Promise<void>): Promise
 }
 
 test('路径 7a：导出 ZIP 含 manifest 与全部插图、不含设置/密钥', async ({ harness }) => {
-  const { app } = harness
+  const { app, page } = harness
   const exportPath = exportPathIn(harness.tmpDir, 'export-a.zip')
   const { manifest, stories } = await exportTwoStories(harness, exportPath)
 
@@ -141,6 +141,16 @@ test('路径 7a：导出 ZIP 含 manifest 与全部插图、不含设置/密钥'
   ]) {
     expect(entriesContain(entries, needle)).toEqual([])
   }
+
+  // 取消保存框：不写文件、界面不显示错误（cancelled 不是错误）。
+  await installDialogStubs(app, { save: { canceled: true } })
+  await page.getByTestId('settings-export').click()
+  await expect(page.getByTestId('settings-archive-status')).toHaveCount(0)
+  const cancelLog = await readDialogLog(app)
+  expect(cancelLog.save).toHaveLength(1)
+  expect(cancelLog.save[0]?.title).toBe('导出故事库')
+  const zipFiles = (await readdir(harness.tmpDir)).filter((name) => name.endsWith('.zip'))
+  expect(zipFiles).toEqual(['export-a.zip'])
 })
 
 test('路径 7b：新 profile 导入计数、书架刷新、重复导入全 skipped 且不覆盖', async ({ harness }) => {
