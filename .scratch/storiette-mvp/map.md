@@ -40,6 +40,7 @@ Status: open
 - [07 视觉与排版规范（阅读器）](issues/07-typography-visual-spec.md): 采用 C 大字共读（Kaiti 24px / 行高 2.0 / 560px），借 A 的 2em 首行缩进与标点紧贴；拼音逐字 ruby 55% + 0.18em 左距；满栏插图无图注；加手动暖暗夜间模式（记住上次，不做自动）。样张 `prototypes/07-typography/`。
 - [08 数据模型与 IPC](issues/08-data-model-ipc.md): 只持久化成品（失败/取消会话不落库；≥1 张插图才算成品，规划 2–4）；SQLite 三表（stories / story_illustrations / settings）+ `PRAGMA user_version` 迁移；密钥 safeStorage 加密、只写不读、永不导出；单一 AI 编排接缝 `StoryService` + 生成事件流（generating/validating/rewriting/illustrating/done/failed）；导出为版本化 ZIP（manifest + images，按 id 合并且不覆盖）；阅读器偏好落库、最小窗口 880×600。
 - [09 打印稿规格（A4 单篇）](issues/09-print-document-spec.md): 固定 A4 版式（楷体 12pt / 行高 1.9 / 行宽 120mm，边距 18/20mm），无封面、无作者；首页题头含日期，第 2 页起页眉题名 + 品牌、页脚页码；拼音可选（rt 55%，默认跟随阅读器）；插图满 120mm 整张不跨页；自然分页 + 孤寡 2 行；单窗口打印 DOM 双通道共用，新增 `print:run` / `E_PRINT_IO` / `PrintDocument.meta.createdAt`。
+- [10 撰写 README](issues/10-readme.md): 仓库根目录 `README.md` 交付：产品愿景 + 设计蓝图（定位/闭环/质量标准/界面/打印/技术/范围/文档导航）；自答 14 组编写决策（不嵌截图、只给技术摘要、明确未实现、不写许可证），无阻塞性用户决策；用户通读认可与 `/to-spec` 由用户发起。
 
 ## Not yet specified
 
