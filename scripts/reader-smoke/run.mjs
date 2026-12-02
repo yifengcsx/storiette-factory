@@ -399,7 +399,6 @@ const READER_METRICS_EXPRESSION = `(() => {
     childKinds: story === null ? [] : [...story.children].map((node) => node.tagName.toLowerCase()),
     rootBackground: style(root).backgroundColor,
     paragraphColor: style(paragraph)?.color ?? null,
-    nightClass: root.classList.contains('reader--night'),
     pinyinPressed: root.querySelector('[data-testid="reader-pinyin"]')?.getAttribute('aria-pressed'),
     sizePressed: ['s', 'm', 'l']
       .map((size) => root.querySelector('[data-testid="reader-size-' + size + '"]')?.getAttribute('aria-pressed'))
@@ -600,26 +599,24 @@ async function probeReader() {
     facts.settingsAfterFont = afterFont
     check(afterFont?.fontSize === 'l', `字号未写库：${JSON.stringify(afterFont)}`)
 
-    // 5. 夜间模式。
+    // 5. 夜间模式：以外部可观察的背景色判定，不断言内部类名。
     await clickTestId(cdp, 'reader-night')
     await waitFor(
       () =>
         evaluate(
           cdp,
-          `document.querySelector('[data-testid="reader-view"]').classList.contains('reader--night')`,
+          `getComputedStyle(document.querySelector('[data-testid="reader-view"]')).backgroundColor === 'rgb(38, 43, 34)'`,
         ),
       10000,
-      '夜间类生效',
+      '夜间背景生效',
     )
     const night = await evaluate(cdp, READER_METRICS_EXPRESSION)
     facts.night = {
       rootBackground: night.rootBackground,
       paragraphColor: night.paragraphColor,
       imageFilter: night.imageFilter,
-      nightClass: night.nightClass,
       nightPressed: night.nightPressed,
     }
-    check(night.nightClass === true, '夜间类未生效')
     check(night.rootBackground === 'rgb(38, 43, 34)', `夜间背景不符：${night.rootBackground}`)
     check(night.paragraphColor === 'rgb(231, 233, 220)', `夜间正文色不符：${night.paragraphColor}`)
     check(
@@ -750,7 +747,7 @@ async function probeReader() {
     const restored = await evaluate(cdp, READER_METRICS_EXPRESSION)
     facts.restored = {
       paragraphFontSize: restored.paragraphFontSize,
-      nightClass: restored.nightClass,
+      rootBackground: restored.rootBackground,
       rtVisibility: restored.rtVisibility,
       scrollY: restored.scrollY,
       sizePressed: restored.sizePressed,
@@ -758,7 +755,7 @@ async function probeReader() {
       pinyinPressed: restored.pinyinPressed,
     }
     check(near(restored.paragraphFontSize, 28), `再次进入字号未恢复：${restored.paragraphFontSize}`)
-    check(restored.nightClass === true, '再次进入夜间未恢复')
+    check(restored.rootBackground === 'rgb(38, 43, 34)', '再次进入夜间未恢复')
     check(restored.rtVisibility === 'hidden', '再次进入拼音隐藏未恢复')
     check(
       restored.sizePressed === 'false,false,true',

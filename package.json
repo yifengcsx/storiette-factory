@@ -16,6 +16,7 @@
     "smoke:library": "npm run build && node scripts/library-smoke/run.mjs",
     "smoke:studio": "npm run build && node scripts/studio-smoke/run.mjs",
     "smoke:reader": "npm run build && node scripts/reader-smoke/run.mjs",
+    "smoke:settings": "npm run build && node scripts/settings-smoke/run.mjs",
     "rebuild:node": "npm rebuild better-sqlite3",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
     "format": "prettier --write .",
