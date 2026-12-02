@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest'
+import { ERROR_CODES, serviceError } from '../contracts/errors'
+import { createHarness, deferred, recordEvents, waitFor, waitForTerminal } from './test-support'
+
+const VALID_INSPIRATION_INPUT = {
+  ageBand: '6-7' as const,
+  mode: 'inspiration' as const,
+  inspiration: '一条红围巾',
+}
+
+describe('generate 入参校验（spec §3.1）', () => {
+  it('年龄带或模式非法 → E_INVALID_INPUT，不建会话、不调文本', async () => {
+    const harness = createHarness()
+
+    await expect(
+      harness.service.generate({ ageBand: '5-6' as never, mode: 'surprise' }),
+    ).rejects.toMatchObject({ code: 'E_INVALID_INPUT' })
+    await expect(
+      harness.service.generate({ ageBand: '6-7', mode: 'unknown' as never }),
+    ).rejects.toMatchObject({ code: 'E_INVALID_INPUT' })
+
+    expect(harness.text.calls).toHaveLength(0)
+  })
+
+  it('灵感模式：trim 后为空或超过 100 字 → E_INVALID_INPUT', async () => {
+    const harness = createHarness()
+
+    await expect(
+      harness.service.generate({ ageBand: '6-7', mode: 'inspiration', inspiration: '   ' }),
+    ).rejects.toMatchObject({ code: 'E_INVALID_INPUT' })
+    await expect(
+      harness.service.generate({ ageBand: '6-7', mode: 'inspiration' }),
+    ).rejects.toMatchObject({ code: 'E_INVALID_INPUT' })
+    await expect(
+      harness.service.generate({
+        ageBand: '6-7',
+        mode: 'inspiration',
+        inspiration: '灵'.repeat(101),
+      }),
+    ).rejects.toMatchObject({ code: 'E_INVALID_INPUT' })
+
+    expect(harness.text.calls).toHaveLength(0)
+  })
+
+  it('regenerate 不是布尔值 → E_INVALID_INPUT', async () => {
+    const harness = createHarness()
+
+    await expect(
+      harness.service.generate({
+        ...VALID_INSPIRATION_INPUT,
+        regenerate: 'yes' as never,
+      }),
+    ).rejects.toMatchObject({ code: 'E_INVALID_INPUT' })
+
+    expect(harness.text.calls).toHaveLength(0)
+  })
+
+  it('灵感两端空白被 trim 后交给文本客户端', async () => {
+    const harness = createHarness()
+    const text = deferred<string>()
+    harness.text.responses.length = 0
+    harness.text.enqueue(() => text.promise)
+
+    const { generationId } = await harness.service.generate({
+      ageBand: '6-7',
+      mode: 'inspiration',
+      inspiration: '  一条红围巾  ',
+    })
+
+    await waitFor(() => harness.text.calls.length === 1, '文本调用开始')
+    expect(generationId).toMatch(/[0-9a-f-]{36}/u)
+    expect(harness.text.calls[0]?.messages[1]?.content).toContain('灵感（原文）：一条红围巾')
+  })
+})
+
+describe('配置快照与缺失（spec §3、§6.1）', () => {
+  it('缺全部配置 → E_CONFIG_MISSING，details.missing 按固定顺序列出键名', async () => {
+    const harness = createHarness({
+      settings: {},
+      textApiKey: null,
+      imageApiKey: null,
+    })
+
+    await expect(harness.service.generate(VALID_INSPIRATION_INPUT)).rejects.toMatchObject({
+      code: 'E_CONFIG_MISSING',
+      details: {
+        missing: ['text.baseUrl', 'text.model', 'text.apiKey', 'image.dashscopeApiKey'],
+      },
+    })
+
+    expect(harness.text.calls).toHaveLength(0)
+  })
+
+  it('只缺图像密钥 → details.missing 只含 image.dashscopeApiKey', async () => {
+    const harness = createHarness({ imageApiKey: null })
+
+    await expect(harness.service.generate(VALID_INSPIRATION_INPUT)).rejects.toMatchObject({
+      code: 'E_CONFIG_MISSING',
+      details: { missing: ['image.dashscopeApiKey'] },
+    })
+  })
+
+  it('密钥从 SecretCipher.read 读取：只存内存（storedValue=null）也算已配置', async () => {
+    const harness = createHarness({
+      settings: {
+        'text.baseUrl': 'https://api.test/v1',
+        'text.model': 'test-model',
+      },
+      textApiKey: 'sk-memory-only',
+      imageApiKey: 'sk-image-memory',
+    })
+    const text = deferred<string>()
+    harness.text.responses.length = 0
+    harness.text.enqueue(() => text.promise)
+
+    const { generationId } = await harness.service.generate(VALID_INSPIRATION_INPUT)
+    await waitFor(() => harness.text.calls.length === 1, '文本调用开始')
+
+    expect(generationId).toBeTruthy()
+    expect(harness.cipher.reads).toContainEqual({
+      key: 'text.apiKey',
+      storedValue: null,
+    })
+    expect(harness.cipher.reads).toContainEqual({
+      key: 'image.dashscopeApiKey',
+      storedValue: null,
+    })
+    expect(harness.text.calls[0]?.apiKey).toBe('sk-memory-only')
+  })
+})
+
+describe('忙语义（spec §3）', () => {
+  it('进行中的会话再次 generate → E_BUSY，不开始第二次文本调用', async () => {
+    const harness = createHarness()
+    const text = deferred<string>()
+    harness.text.responses.length = 0
+    harness.text.enqueue(() => text.promise)
+
+    await harness.service.generate(VALID_INSPIRATION_INPUT)
+    await waitFor(() => harness.text.calls.length === 1, '文本调用开始')
+
+    await expect(harness.service.generate(VALID_INSPIRATION_INPUT)).rejects.toMatchObject({
+      code: 'E_BUSY',
+    })
+    expect(harness.text.calls).toHaveLength(1)
+  })
+
+  it('失败态会话仍占用 busy，再次 generate → E_BUSY', async () => {
+    const harness = createHarness({
+      textResponses: [serviceError(ERROR_CODES.textApi, '网络错误')],
+    })
+    const recorder = recordEvents(harness.service)
+
+    const { generationId } = await harness.service.generate(VALID_INSPIRATION_INPUT)
+    const terminal = await waitForTerminal(recorder, generationId)
+    expect(terminal.type).toBe('failed')
+
+    await expect(harness.service.generate(VALID_INSPIRATION_INPUT)).rejects.toMatchObject({
+      code: 'E_BUSY',
+    })
+    expect(harness.text.calls).toHaveLength(1)
+  })
+})
