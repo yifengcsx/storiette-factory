@@ -268,4 +268,8 @@ describe('禁止进入提示词的标签示例', () => {
       expect(researchDoc, example).toContain(example)
     }
   })
+
+  it('06 终稿自身声明这类示例不得进入提示词', () => {
+    expect(designDoc).toContain('不含标签的"典型冲突设定"示例')
+  })
 })
