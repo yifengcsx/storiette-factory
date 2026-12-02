@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ServiceError } from '@core/contracts/errors'
-import { createTextClient, normalizeBaseUrl } from './text-client'
+import { DEFAULT_TEXT_TIMEOUT_MS, createTextClient, normalizeBaseUrl } from './text-client'
 
 const API_KEY = 'sk-test-fake-9af68d5b'
 
@@ -128,6 +128,188 @@ describe('TextClient.complete 响应契约', () => {
   })
 })
 
+describe('TextClient.complete HTTP 错误映射', () => {
+  it.each([
+    [401, '鉴权失败'],
+    [403, '鉴权失败'],
+    [429, '请求过多'],
+    [500, '服务错误'],
+    [503, '服务错误'],
+  ])('%i → E_TEXT_API「%s」并保留状态码', async (status, message) => {
+    const stub = await startStub(jsonResponse(status, { error: { message: 'provider says no' } }))
+
+    const error = await rejection(createTextClient().complete(requestFor(stub)))
+
+    expect(error.code).toBe('E_TEXT_API')
+    expect(error.message).toBe(message)
+    expect(error.details).toMatchObject({ status })
+  })
+
+  it('其他状态码的文案与 details 同时保留状态码和提供方摘要', async () => {
+    const stub = await startStub((_request, response) => {
+      response.writeHead(418, { 'Content-Type': 'text/plain; charset=utf-8' })
+      response.end('teapot is shy')
+    })
+
+    const error = await rejection(createTextClient().complete(requestFor(stub)))
+
+    expect(error.code).toBe('E_TEXT_API')
+    expect(error.message).toBe('请求失败（HTTP 418）：teapot is shy')
+    expect(error.details).toEqual({ status: 418, provider: 'teapot is shy' })
+  })
+
+  it('提供方摘要截断到 200 字符，消息与 details 一致', async () => {
+    const stub = await startStub((_request, response) => {
+      response.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' })
+      response.end('长'.repeat(500))
+    })
+
+    const error = await rejection(createTextClient().complete(requestFor(stub)))
+
+    const summary = '长'.repeat(200)
+    expect(error.message).toBe(`请求失败（HTTP 400）：${summary}`)
+    expect(error.details).toEqual({ status: 400, provider: summary })
+  })
+})
+
+describe('TextClient.complete 网络、超时与取消', () => {
+  it('默认超时为 120 秒', () => {
+    expect(DEFAULT_TEXT_TIMEOUT_MS).toBe(120_000)
+  })
+
+  it('连接中断 → E_TEXT_API「网络错误」', async () => {
+    const stub = await startStub((_request, response) => {
+      response.destroy()
+    })
+
+    const error = await rejection(createTextClient().complete(requestFor(stub)))
+
+    expect(error.code).toBe('E_TEXT_API')
+    expect(error.message).toBe('网络错误')
+    expect(error.details).toEqual({ reason: 'network' })
+  })
+
+  it('超时使用注入的短超时，映射为网络错误并标记 timeout', async () => {
+    const stub = await startStub(() => {
+      // 故意不响应，等待客户端超时
+    })
+
+    const error = await rejection(createTextClient({ timeoutMs: 40 }).complete(requestFor(stub)))
+
+    expect(error.code).toBe('E_TEXT_API')
+    expect(error.message).toBe('网络错误')
+    expect(error.details).toEqual({ reason: 'timeout', timeoutMs: 40 })
+  })
+
+  it('外部 AbortSignal 取消 → E_CANCELLED，且请求不再继续', async () => {
+    let notifyArrival: (() => void) | undefined
+    const arrived = new Promise<void>((resolve) => {
+      notifyArrival = resolve
+    })
+    const stub = await startStub(() => {
+      // 收到请求后保持挂起，由测试侧取消
+      notifyArrival?.()
+    })
+    const controller = new AbortController()
+
+    const completion = createTextClient().complete(requestFor(stub, { signal: controller.signal }))
+    await arrived
+    controller.abort()
+
+    const error = await rejection(completion)
+
+    expect(error.code).toBe('E_CANCELLED')
+    expect(error.message).toBe('请求已取消')
+  })
+
+  it('signal 已取消时不发出任何请求', async () => {
+    const stub = await startStub(jsonResponse(200, { choices: [{ message: { content: '好' } }] }))
+    const controller = new AbortController()
+    controller.abort()
+
+    const error = await rejection(
+      createTextClient().complete(requestFor(stub, { signal: controller.signal })),
+    )
+
+    expect(error.code).toBe('E_CANCELLED')
+    expect(stub.requests).toHaveLength(0)
+  })
+
+  it('失败不做自动重试：5xx 只调用一次', async () => {
+    const stub = await startStub(jsonResponse(500, { error: 'boom' }))
+
+    const error = await rejection(createTextClient().complete(requestFor(stub)))
+
+    expect(error.code).toBe('E_TEXT_API')
+    expect(stub.requests).toHaveLength(1)
+  })
+})
+
+describe('TextClient 脱敏与日志', () => {
+  it('提供方在错误体回显密钥时，错误消息与 details 不含密钥或 Authorization', async () => {
+    const stub = await startStub((_request, response) => {
+      response.writeHead(401, { 'Content-Type': 'application/json' })
+      response.end(
+        JSON.stringify({
+          error: { message: `invalid key ${API_KEY}`, header: `Authorization: Bearer ${API_KEY}` },
+        }),
+      )
+    })
+
+    const error = await rejection(createTextClient().complete(requestFor(stub)))
+
+    const serialized = JSON.stringify(error)
+    expect(serialized).not.toContain(API_KEY)
+    expect(serialized).not.toMatch(/authorization/i)
+    expect(serialized).not.toContain('Bearer')
+    expect(error.message).toBe('鉴权失败')
+  })
+
+  it('提供方回显非 Bearer 的 Authorization 值时同样整段脱敏', async () => {
+    const stub = await startStub((_request, response) => {
+      response.writeHead(401, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify({ error: 'denied', hint: 'Authorization: topsecret-token-123' }))
+    })
+
+    const error = await rejection(createTextClient().complete(requestFor(stub)))
+
+    const serialized = JSON.stringify(error)
+    expect(serialized).not.toContain('topsecret-token-123')
+    expect(serialized).not.toMatch(/authorization/i)
+  })
+
+  it('成功请求的日志只含安全字段，密钥与请求内容零命中', async () => {
+    const stub = await startStub(
+      jsonResponse(200, { choices: [{ message: { content: '慢慢爬的小蜗牛' } }] }),
+    )
+    const { logger, calls } = createRecordingLogger()
+
+    await createTextClient({ logger }).complete(requestFor(stub))
+
+    expect(calls.some((call) => call.event === 'ai.text.completed')).toBe(true)
+    const serialized = JSON.stringify(calls)
+    expect(serialized).not.toContain(API_KEY)
+    expect(serialized).not.toMatch(/authorization/i)
+    expect(serialized).not.toContain('写一个关于蜗牛的故事')
+  })
+
+  it('失败请求的日志不含密钥与完整响应体', async () => {
+    const stub = await startStub((_request, response) => {
+      response.writeHead(500, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify({ error: `boom ${API_KEY}`, detail: '内部堆栈不算密钥' }))
+    })
+    const { logger, calls } = createRecordingLogger()
+
+    const error = await rejection(createTextClient({ logger }).complete(requestFor(stub)))
+
+    expect(calls.some((call) => call.event === 'ai.text.failed')).toBe(true)
+    const serialized = JSON.stringify(calls)
+    expect(serialized).not.toContain(API_KEY)
+    expect(serialized).not.toMatch(/authorization/i)
+    expect(JSON.stringify(error)).not.toContain(API_KEY)
+  })
+})
+
 interface StubRequest {
   method: string
   url: string
@@ -203,6 +385,30 @@ async function rejection(promise: Promise<unknown>): Promise<ServiceError> {
     return error as ServiceError
   }
   throw new Error('预期抛出错误，但没有')
+}
+
+interface RecordedCall {
+  level: string
+  event: string
+  context?: Record<string, unknown>
+}
+
+function createRecordingLogger() {
+  const calls: RecordedCall[] = []
+  const record =
+    (level: string) =>
+    (event: string, context?: Record<string, unknown>): void => {
+      calls.push({ level, event, context })
+    }
+  return {
+    calls,
+    logger: {
+      debug: record('debug'),
+      info: record('info'),
+      warn: record('warn'),
+      error: record('error'),
+    },
+  }
 }
 
 afterEach(async () => {
