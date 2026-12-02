@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, test as base, expect } from '@playwright/test'
@@ -31,10 +31,20 @@ export interface Harness {
   /** 每个用例独立的顶层临时目录；失败时保留。 */
   tmpDir: string
   userDataDir: string
+  /** Chromium 与 HOME 隔离目录（第二个实例/同 userData 重启时复用）。 */
+  homeDir: string
+  xdgDir: string
+  appDataDir: string
+  /** 启动时使用的环境变量快照（单实例测试用它 spawn 第二个进程）。 */
+  env: Record<string, string>
 }
 
 export interface LaunchOptions {
   stub?: StubOptions
+  /** 复用已有临时根目录（启动清扫/同 userData 重启）；省略时新建。 */
+  tmpDir?: string
+  /** 复用已有 userData（启动清扫/单实例）；省略时用 `<tmpDir>/userData`。 */
+  userDataDir?: string
 }
 
 export const test = base.extend<{ harness: Harness }>({
@@ -45,8 +55,7 @@ export const test = base.extend<{ harness: Harness }>({
     } finally {
       const failed = testInfo.status !== testInfo.expectedStatus
       await stopTrace(harness, failed)
-      await harness.app.close().catch(() => {})
-      await harness.stub.close().catch(() => {})
+      await closeHarness(harness)
       if (failed) {
         await harness.page
           .screenshot({ path: path.join(harness.tmpDir, 'failure.png') })
@@ -54,7 +63,7 @@ export const test = base.extend<{ harness: Harness }>({
         console.log(`[e2e] 失败现场保留：${harness.tmpDir}`)
         console.log(`[e2e] stub 请求摘要：${JSON.stringify(stubSummary(harness.stub))}`)
       } else {
-        await rm(harness.tmpDir, { recursive: true, force: true })
+        await removeHarnessDir(harness)
       }
     }
   },
@@ -90,9 +99,15 @@ function stubSummary(stub: StubServer): Record<string, unknown> {
 
 export { expect }
 
-async function launchHarness(options: LaunchOptions = {}): Promise<Harness> {
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'storiette-e2e-'))
-  const userDataDir = path.join(tmpDir, 'userData')
+/**
+ * 启动一个独立 app 实例（可复用已有 userData）。
+ *
+ * 供「第二个 profile 导入」「同 userData 重启做启动清扫」「单实例第二进程」
+ * 等需要手动管理生命周期的用例使用；测试夹具与手动用例共用同一实现。
+ */
+export async function launchHarness(options: LaunchOptions = {}): Promise<Harness> {
+  const tmpDir = options.tmpDir ?? (await mkdtemp(path.join(os.tmpdir(), 'storiette-e2e-')))
+  const userDataDir = options.userDataDir ?? path.join(tmpDir, 'userData')
   const homeDir = path.join(tmpDir, 'home')
   const xdgDir = path.join(tmpDir, 'xdg')
   const appDataDir = path.join(tmpDir, 'appdata')
@@ -104,20 +119,21 @@ async function launchHarness(options: LaunchOptions = {}): Promise<Harness> {
   ])
 
   const stub = await startStubServer(options.stub)
+  const env = {
+    ...cleanEnv(process.env),
+    STORIETTE_E2E: '1',
+    STORIETTE_USER_DATA_DIR: userDataDir,
+    STORIETTE_IMAGE_BASE_URL: stub.imageBaseUrl,
+    HOME: homeDir,
+    XDG_CONFIG_HOME: xdgDir,
+    APPDATA: appDataDir,
+    ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
+  }
   const app = await electron.launch({
     args: ['.'],
     cwd: ROOT,
     timeout: 30_000,
-    env: {
-      ...cleanEnv(process.env),
-      STORIETTE_E2E: '1',
-      STORIETTE_USER_DATA_DIR: userDataDir,
-      STORIETTE_IMAGE_BASE_URL: stub.imageBaseUrl,
-      HOME: homeDir,
-      XDG_CONFIG_HOME: xdgDir,
-      APPDATA: appDataDir,
-      ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
-    },
+    env,
   })
 
   const page = await app.firstWindow({ timeout: 30_000 })
@@ -126,7 +142,22 @@ async function launchHarness(options: LaunchOptions = {}): Promise<Harness> {
   )
   await app.context().tracing.start({ screenshots: true, snapshots: true, sources: true })
 
-  return { app, page, stub, tmpDir, userDataDir }
+  return { app, page, stub, tmpDir, userDataDir, homeDir, xdgDir, appDataDir, env }
+}
+
+/** 关闭 app 与 stub；不删除临时目录（同 userData 重启要复用）。 */
+export async function closeHarness(harness: Harness): Promise<void> {
+  await harness.app
+    .context()
+    .tracing.stop()
+    .catch(() => {})
+  await harness.app.close().catch(() => {})
+  await harness.stub.close().catch(() => {})
+}
+
+/** 删除该 harness 的临时根目录。 */
+export async function removeHarnessDir(harness: Harness): Promise<void> {
+  await rm(harness.tmpDir, { recursive: true, force: true })
 }
 
 /** 只保留字符串值，避免把 undefined 传给 Electron（env 必须是 string map）。 */
@@ -263,6 +294,63 @@ export async function listStories(page: Page, tag?: string): Promise<StorySummar
     tag === undefined ? {} : { tag },
   )
   return stories as StorySummary[]
+}
+
+export interface SettingsViewLike {
+  text: {
+    baseUrl: string
+    model: string
+    key: { configured: boolean; hint: string; warning?: string }
+  }
+  image: { model: string; key: { configured: boolean; hint: string; warning?: string } }
+  reader: { fontSize: string; nightMode: boolean; pinyinVisible: boolean }
+  studio: { lastAgeBand: string }
+  secretStorage: string
+}
+
+/** 读取完整设置视图（导入不触碰设置/密钥的对照）。 */
+export async function getSettingsView(page: Page): Promise<SettingsViewLike> {
+  return page.evaluate(async () => {
+    const api = (window as unknown as StorietteWindow).storiette
+    const result = await api.getSettings()
+    if (!result.ok || result.data === undefined) {
+      throw new Error(`settings:get 失败：${result.error?.code ?? 'unknown'}`)
+    }
+    return result.data
+  }) as Promise<SettingsViewLike>
+}
+
+/** `<userData>/logs/main.log`（生产文件名，见 main/logging/file-logger）。 */
+export function mainLogPath(userDataDir: string): string {
+  return path.join(userDataDir, 'logs', 'main.log')
+}
+
+export async function readMainLog(userDataDir: string): Promise<string> {
+  return readFile(mainLogPath(userDataDir), 'utf8').catch(() => '')
+}
+
+/**
+ * 轮询等待日志出现某事件：日志写入是同步的，但事件发生在 UI/IPC 之后；
+ * 不固定 sleep，用条件轮询证明日志确实写入（阳性对照）。
+ */
+export async function waitForMainLogEvent(userDataDir: string, event: string): Promise<void> {
+  await expect
+    .poll(async () => (await readMainLog(userDataDir)).includes(event), { timeout: 15_000 })
+    .toBe(true)
+}
+
+/** 递归统计目录下的文件数；目录不存在返回 0（取消后临时目录可能被整删）。 */
+export async function countFiles(dir: string): Promise<number> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+  let total = 0
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      total += await countFiles(path.join(dir, entry.name))
+    } else {
+      total += 1
+    }
+  }
+  return total
 }
 
 export interface UiRecord {
