@@ -1,6 +1,6 @@
 # 31 E2E 基座与主链路冒烟
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 26、28、29、30、24
@@ -118,3 +118,11 @@ Phase: P5 验收
 - 3 秒轮询会让 E2E 变慢；控制用例数量，stub 尽量早成功。
 - 偏好恢复依赖 DB 持久化；每个用例独立 userData 会重置，恢复断言应在同一 app 内「返回再进入」，或重启 app 但保留 userData。
 - 打印 PDF 断言依赖 pdfjs-dist 与字体；页数可能因平台字体不同，基线应按测试环境固定并标注。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `b4dbd64`
+- 验证：`npm run test:e2e` 7/7（路径 1–6、9），真实 Electron + 本地双协议 stub + 对话框桩 + 临时 userData；PDF 页尺寸/页眉页脚/拼音开关/取消不写文件。
+- 说明：PDF 页数基线由 code-review 从「≥2」收紧为本环境精确 2 页（拼音开/关），并注明平台字体差异（`faf9429`）；`npm ci` 会清 electron dist 的环境处理未入库。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

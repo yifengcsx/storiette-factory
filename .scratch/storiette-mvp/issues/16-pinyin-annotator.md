@@ -1,6 +1,6 @@
 # 16 拼音注音器
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11
@@ -85,3 +85,11 @@ Phase: P1 纯函数
 - pinyin-pro 的 API 细节（`customPinyin` 是否接受词组、是否影响逐字输出）以实现时版本为准；先用最小探针打印结果，再写词典。
 - 儿化与「儿」字词边界容易误判；必须留对照用例。
 - 拼音准确率不可能 100%；本票只保证已登记词条与规则，不承诺全量正确（spec 已知限制）。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `f6a8294`
+- 验证：pinyin-pro 3.29.5 精确版本；`customPinyin` 词条级探针确认（不污染 土地/地方/得意/得到）；57 用例；810 字段落 2.2–2.5ms。
+- 说明：词块采用词典最长匹配 + 其余连续段一块；儿化由有限非儿化词表兜底；未登记多音字用库默认。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

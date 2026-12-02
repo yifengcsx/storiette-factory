@@ -1,6 +1,6 @@
 # 20 图像客户端（百炼 DashScope）
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11
@@ -112,3 +112,11 @@ Phase: P2 适配器
 - 轮询 3 秒在测试中用注入 sleep；不要真的等待。
 - 成功 URL 是签名地址，日志与错误详情必须脱敏。
 - 提交超时后任务可能已在服务端计费；不得自动重发，手动重试前由用户确认（spec 已知限制）。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `f96ba0e`
+- 验证：提交/轮询/下载契约、五态、429 退避、下载重试、MIME 映射、取消、testImage 确认；36 条 stub 用例。
+- 说明：`retryDownload` 初版未入契约（票面已预见）；code-review 后契约新增 `retryKey` / `retryDownload`，按场景隔离 URL 且仅明确失效才重提（修复提交 `faf9429`）。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

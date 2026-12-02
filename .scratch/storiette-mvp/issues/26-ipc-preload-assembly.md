@@ -1,6 +1,6 @@
 # 26 主进程装配、IPC 与 preload 白名单桥
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 17、18、21、22、23、24、25
@@ -140,3 +140,11 @@ ipcMain.handle(channel, async (_event, payload): Promise<IpcResult<unknown>> => 
 - `before-quit` 中等待异步取消容易卡退出；设置短超时并记录。
 - 测试 env 钩子若泄漏到生产会造成路径/服务覆盖；只在 `STORIETTE_E2E === '1'` 时读取，并有测试证明生产默认。
 - DB 失败对话框在无窗口时调用 `showErrorBox`；测试需桩，不要真弹窗。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `a84bac6`（含 PM 收尾提交 `a1c8fe3`）
+- 验证：`scripts/assembly-smoke/report.md`：preload 恰 15 方法 + onGenerationEvent、无 ipcRenderer/require/process、IPC 错误序列化无 stack、DB 失败退出码 1 且原库保留；validators/通道/事件转发单测。
+- 说明：实现者撞回合上限；PM 在 worktree 完成收尾：`openDatabaseOrExit` 接入有序迁移（此前装配遗漏迁移执行）+ 迁移失败测试 + 可重复冒烟脚本/报告；最终 E2E 全链路复核。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

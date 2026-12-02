@@ -1,6 +1,6 @@
 # 12 打印能力探针（Electron 45.5.0 / Chromium 156）
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11
@@ -89,3 +89,11 @@ Command
 - Chromium 156 与 09 验证用的 Edge 158 可能存在 CSS 支持差异；这正是本票存在的理由。
 - 字体缺失会导致断行不同；报告必须记录字体环境，不能把平台差异当成能力缺失。
 - `string-set`/`string()` 已知不支持，探针不得依赖它们；页眉用字面量注入。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `f912137`
+- 验证：`npx electron scripts/print-probe/main.mjs` 真实出 PDF；`scripts/print-probe/report.md` 六项能力全部通过（A4 594.96×841.92pt、首页无页眉、第 2 页页眉、counter(pages)、break-inside 整图不跨页、12pt ruby 不压行）。
+- 说明：新增 devDependency `pdfjs-dist`；页眉须字面量注入 @page margin box；PDF 文本抽取需 NFKC/康熙部首归一化（24/31 复用）。Electron 45.5.0 二进制惰性安装，本机曾用镜像/缓存补装，未入库。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

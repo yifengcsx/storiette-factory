@@ -1,6 +1,6 @@
 # 28 创作台
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 27、24
@@ -116,3 +116,11 @@ Phase: P4 界面
 - 最后一张跳过的判定依赖「ready 数」与「未决数」，不要把 skipped 当 ready。
 - 取消是异步的；离开前确认框与 IPC 调用要防重复点击。
 - 配置缺失可能发生在生成开始前；不要在生成态才显示设置入口。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `85b65f9`
+- 验证：创作台冒烟（默认 6–7、切换恢复、灵感 100/101、缺配置 `E_CONFIG_MISSING` 与设置入口）；纯函数测试（阶段文案/跳过可见规则）；E2E 路径 2/6/8 复核生成全链路。
+- 说明：事件按 generationId+sceneIndex 双键；离开/前往设置先确认再取消；最后一张跳过限制由前端规则 + 本票纯函数单测覆盖。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

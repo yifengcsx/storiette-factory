@@ -1,6 +1,6 @@
 # 11 工程脚手架、core 契约与错误模型
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 无
@@ -101,3 +101,11 @@ src/
 - Electron 45.5.0 必须是精确版本；安装失败就停下报告，不得静默换版本（S2）。
 - Tailwind 大版本差异会影响配置写法；以实现时 lockfile 为准，不在票里锁死大版本。
 - 契约改动成本高：本票完成后，下游票应先读 `src/core/contracts/` 再动手。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `93e4ac7`
+- 验证：`npm ci`、`typecheck`、`npm test`、`format:check`、`build` 全绿；单窗口/最小尺寸/单实例由实现者冒烟，后续 `assembly-smoke` 与 E2E 复核 preload 白名单（15+1）与安全配置。
+- 说明：`.qoder/` 代理 worktree 目录已加入 `.gitignore`（`a372000`）。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

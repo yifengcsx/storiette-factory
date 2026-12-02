@@ -1,6 +1,6 @@
 # 14 硬校验、CJK 计数与年龄带规则
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11、13
@@ -100,3 +100,11 @@ Phase: P1 纯函数
 - 硬校验规则多且互相影响；建议按规则分 describe 组织测试，失败 fixture 明确只违反一条规则，避免诊断断言互相污染。
 - 禁用专名表与 06/README 的措辞可能略有差异，以 spec §4.3 第 8 条为准。
 - 自检分数来自模型，可能虚高；本票只做规则判定，不承诺质量（spec 已知限制）。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `8aa5aa4`
+- 验证：九条硬校验 + 9 类软提示；每条规则失败 fixture + 通过对照；20 个禁用专名表驱动；106 用例。
+- 更正：票面验收「23 禁用专名数量」为笔误，spec §4.3 第 8 条实列 20 个，常量长度以 20 锁定。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

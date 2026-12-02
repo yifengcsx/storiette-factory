@@ -1,6 +1,6 @@
 # 22 库导出/导入归档
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11、14、17、18
@@ -108,3 +108,11 @@ Phase: P2 适配器
 - 导入逐篇事务与文件复制的顺序容易留下半成品；必须测试「DB 插入失败后文件被删」。
 - 高版本拒绝只看 `format_version`，不要试图猜测未知字段语义。
 - 导入包可能很大（约 6 MB/张）；流式处理，不把整包读进内存（至少图片条目流式复制）。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `45dc779`
+- 验证：导出清单/全插图/不含密钥、临时文件+改名、导入合并/重复 skipped/坏篇继续/坏 manifest 与高版本拒绝/zip-slip 四类/字数重算/非枚举标签；23 用例。
+- 说明：导出结果按契约只返回 `LibraryExportSummary`，`filePath` 由 26 与对话框组合；`format_version` 非整数按 `E_IMPORT_FORMAT`（高于 1 才 `E_IMPORT_VERSION`）。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

@@ -1,6 +1,6 @@
 # 25 自定义图片协议与路径边界
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11、18
@@ -85,3 +85,11 @@ Phase: P2 适配器
 - Electron 45.5.0 的 `protocol.handle`/`net.fetch` 行为需实测；若不支持，改用 `registerFileProtocol` 但必须保留路径校验。
 - URL 编码绕过是主要攻击面；测试要覆盖双重编码。
 - 协议不查 DB，导入后新故事图片也能访问；这是预期行为，不要加 DB 依赖。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `4d53f52`
+- 验证：26 类攻击向量（`..`/`%2e%2e`/`%2f`/`%5c`/双重编码/绝对路径/多段/控制字符）、合法字节与 MIME、统一 404、日志无绝对路径；两文件集成测试。
+- 说明：privileged scheme 在 ready 前注册、ready 后 handle（26 装配）；standard scheme 会小写化 host，storyId 形态须小写兼容。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

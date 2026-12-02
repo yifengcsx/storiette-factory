@@ -1,6 +1,6 @@
 # 32 E2E 失败路径、导入导出与安全/数据边界
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 31
@@ -124,3 +124,12 @@ Phase: P5 验收
 - 清扫/取消是异步的；用轮询等待条件，不用固定 sleep。
 - 日志零泄露的 grep 可能因日志轮转而漏；先确认日志文件存在与事件阳性对照。
 - 坏 ZIP 重打包要保留其他条目；只改目标条目，避免测试自身损坏导致误判。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `160c548`
+- 验证：`npm run test:e2e` 25/25（路径 7/8 + 安全/数据边界）；导出导入、坏包/高版本/损坏篇、失败与取消、密钥 canary 零泄露（含日志阳性对照）、协议越界 404、单实例、启动清扫、打印取消。
+- 登记缺陷：插图手动重试对 `retryDownload` 任意错误回退重提（重复计费）与并行场景共用全局最近 URL（插图错配）；已由 code-review 修复（`faf9429`）。
+- 未自动化/人工：U4 真实图像冒烟；macOS 系统打印「存储为 PDF」逐页对比；非 macOS 字体回退。「最后一张未决且无 ready 时隐藏跳过」在 E2E 状态机不可达（跳过倒数第二张即触发失败），由 28 纯函数单测覆盖。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

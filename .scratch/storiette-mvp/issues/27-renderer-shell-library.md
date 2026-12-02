@@ -1,6 +1,6 @@
 # 27 渲染层外壳与书架
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 26、25
@@ -98,3 +98,11 @@ Phase: P4 界面
 - 筛选空态与库空态容易混淆；必须有两条不同文案与动作。
 - `libraryVersion` 若只在一个入口 bump，导入/生成后书架会过期；所有变更入口统一调用。
 - 卡片封面依赖协议；若 25 未完成，先显示占位，不拼 `file://`。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `26f40a7`
+- 验证：书架冒烟（启动即书架、25 chips、两种空态、设置/浮动入口、880×600 无横向溢出）+ 738 单测 / 构建。
+- 说明：定义下游稳定 props 接缝（Studio/Reader/Settings），28–30 仅改各自视图；标签 chips 从 `@core/rules/tags` 导入。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。
