@@ -66,14 +66,23 @@ describe('故事 JSON 提取', () => {
   })
 
   it('围栏内的数组或标量不算故事对象', () => {
-    for (const body of ['[1, 2]', '"hello"', '42', 'null', 'true']) {
+    for (const body of ['[1, 2]', '[{"title":"x"}]', '"hello"', '42', 'null', 'true']) {
       const result = parseStoryJson(['```json', body, '```'].join('\n'))
       expect(result.ok, body).toBe(false)
     }
   })
 
   it('空串、裸标量与多个对象失败', () => {
-    for (const raw of ['', '   ', '[1, 2]', '"hello"', 'null', '{"a":1}{"b":2}', '{"a":}']) {
+    for (const raw of [
+      '',
+      '   ',
+      '[1, 2]',
+      '[{"a":1}]',
+      '"hello"',
+      'null',
+      '{"a":1}{"b":2}',
+      '{"a":}',
+    ]) {
       const result = parseStoryJson(raw)
       expect(result.ok, raw).toBe(false)
       if (!result.ok) {
