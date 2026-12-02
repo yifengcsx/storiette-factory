@@ -287,15 +287,15 @@
   width: min(360px, 90vw);
   padding: 24px;
   border-radius: 16px;
-  background: var(--reader-card);
-  color: var(--reader-ink);
+  background: var(--reader-card, #fffdf7);
+  color: var(--reader-ink, #2e2a24);
   font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   box-shadow: 0 24px 60px rgb(0 0 0 / 25%);
 }
 
 .print-dialog h2 {
   margin: 0 0 16px;
-  font-family: var(--reader-story-font);
+  font-family: var(--reader-story-font, 'Kaiti SC', serif);
   font-size: 20px;
 }
 
@@ -305,7 +305,7 @@
   right: 14px;
   border: 0;
   background: transparent;
-  color: var(--reader-muted);
+  color: var(--reader-muted, #7a7468);
   font-family: inherit;
   font-size: 20px;
   line-height: 1;
@@ -327,10 +327,10 @@
 }
 
 .print-dialog-actions button {
-  border: 1px solid var(--reader-line);
+  border: 1px solid var(--reader-line, #dcd6c6);
   border-radius: 999px;
   background: transparent;
-  color: var(--reader-ink);
+  color: var(--reader-ink, #2e2a24);
   font-family: inherit;
   font-size: 14px;
   padding: 7px 16px;
@@ -338,9 +338,9 @@
 }
 
 .print-dialog-actions button:last-child {
-  border-color: var(--reader-ink);
-  background: var(--reader-ink);
-  color: var(--reader-bg);
+  border-color: var(--reader-ink, #2e2a24);
+  background: var(--reader-ink, #2e2a24);
+  color: var(--reader-bg, #f4f1e8);
 }
 
 .print-dialog button:disabled {
