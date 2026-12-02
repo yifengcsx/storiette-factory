@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>打印能力探针</title>
+    <style>
+      /* ============================================================
+         探针页面：逐项复刻 09 打印规格依赖的 CSS 能力。
+         页面零外部资源：插图是内联 PNG data URI，字体只用系统字体。
+         ============================================================ */
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family: 'Kaiti SC', KaiTi, STKaiti, 'Noto Serif CJK SC', serif;
+        font-size: 12pt;
+        line-height: 1.9;
+        color: #2e2a24;
+        background: #fff;
+      }
+      main {
+        width: 120mm;
+        margin: 0 auto;
+      }
+      .brand {
+        font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+        font-size: 8pt;
+        letter-spacing: 0.3em;
+        color: #6e685c;
+        text-align: center;
+        margin: 0 0 7mm;
+      }
+      h1 {
+        font-size: 23pt;
+        line-height: 1.35;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-align: center;
+        margin: 0 0 1.4em;
+      }
+      p {
+        margin: 0 0 1em;
+        text-indent: 2em;
+        text-align: left;
+        line-break: strict;
+        orphans: 2;
+        widows: 2;
+        letter-spacing: 0.01em;
+      }
+      .word {
+        display: inline-block;
+        text-indent: 0;
+      }
+      ruby {
+        ruby-position: over;
+      }
+      rt {
+        font-size: 55%;
+        font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+        color: #6e685c;
+        font-weight: 400;
+        line-height: 1;
+        letter-spacing: 0;
+        padding-left: 0.18em;
+      }
+      figure {
+        width: 120mm;
+        margin: 1.2em auto;
+        break-inside: avoid;
+        position: relative;
+      }
+      figure img {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 4 / 3;
+      }
+      /* 仅探针使用的定位标记：用来核对插图块未被切分/裁切。 */
+      .fig-mark {
+        position: absolute;
+        left: 0;
+        right: 0;
+        font-family: monospace;
+        font-size: 5pt;
+        line-height: 1;
+        color: #a00000;
+        text-indent: 0;
+      }
+      .fig-mark.top {
+        top: 1pt;
+      }
+      .fig-mark.bottom {
+        bottom: 1pt;
+      }
+
+      /* ============================================================
+         09 §8.1 打印规则：@page A4 + 18mm/20mm + margin boxes
+         ============================================================ */
+      @page {
+        size: A4;
+        margin: 18mm 20mm;
+        @top-left {
+          content: '《屋顶上的灯笼》';
+          font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+          font-size: 8pt;
+          color: #7a7468;
+        }
+        @top-right {
+          content: '小故事工坊';
+          font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+          font-size: 8pt;
+          color: #7a7468;
+        }
+        @bottom-center {
+          content: '第 ' counter(page) ' 页 / 共 ' counter(pages) ' 页';
+          font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+          font-size: 8pt;
+          color: #7a7468;
+        }
+      }
+      @page :first {
+        @top-left {
+          content: none;
+        }
+        @top-right {
+          content: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">小故事工坊</div>
+      <h1>屋顶上的灯笼</h1>
+
+      <!-- 拼音样例：12pt 楷体 / 行高 1.9 / rt 55%，用于核对不压行、不与上行碰撞。 -->
+      <p>
+        <span class="word"
+          ><ruby>雪<rt>xuě</rt></ruby></span
+        ><span class="word"
+          ><ruby>停<rt>tíng</rt></ruby></span
+        ><span class="word"
+          ><ruby>了<rt>le</rt></ruby></span
+        ><span class="word">，</span
+        ><span class="word"
+          ><ruby>森<rt>sēn</rt></ruby></span
+        ><span class="word"
+          ><ruby>林<rt>lín</rt></ruby></span
+        ><span class="word"
+          ><ruby>里<rt>lǐ</rt></ruby></span
+        ><span class="word"
+          ><ruby>静<rt>jìng</rt></ruby></span
+        ><span class="word"
+          ><ruby>得<rt>de</rt></ruby></span
+        ><span class="word"
+          ><ruby>能<rt>néng</rt></ruby></span
+        ><span class="word"
+          ><ruby>听<rt>tīng</rt></ruby></span
+        ><span class="word"
+          ><ruby>见<rt>jiàn</rt></ruby></span
+        ><span class="word"
+          ><ruby>月<rt>yuè</rt></ruby></span
+        ><span class="word"
+          ><ruby>光<rt>guāng</rt></ruby></span
+        ><span class="word"
+          ><ruby>落<rt>luò</rt></ruby></span
+        ><span class="word"
+          ><ruby>在<rt>zài</rt></ruby></span
+        ><span class="word"
+          ><ruby>树<rt>shù</rt></ruby></span
+        ><span class="word"
+          ><ruby>枝<rt>zhī</rt></ruby></span
+        ><span class="word"
+          ><ruby>上<rt>shàng</rt></ruby></span
+        ><span class="word"
+          ><ruby>的<rt>de</rt></ruby></span
+        ><span class="word"
+          ><ruby>声<rt>shēng</rt></ruby></span
+        ><span class="word"
+          ><ruby>音<rt>yīn</rt></ruby></span
+        ><span class="word">。</span
+        ><span class="word"
+          ><ruby>小<rt>xiǎo</rt></ruby></span
+        ><span class="word"
+          ><ruby>狐<rt>hú</rt></ruby></span
+        ><span class="word"
+          ><ruby>狸<rt>li</rt></ruby></span
+        ><span class="word"
+          ><ruby>阿<rt>ā</rt></ruby></span
+        ><span class="word"
+          ><ruby>橙<rt>chéng</rt></ruby></span
+        ><span class="word"
+          ><ruby>围<rt>wéi</rt></ruby></span
+        ><span class="word"
+          ><ruby>着<rt>zhe</rt></ruby></span
+        ><span class="word"
+          ><ruby>红<rt>hóng</rt></ruby></span
+        ><span class="word"
+          ><ruby>围<rt>wéi</rt></ruby></span
+        ><span class="word"
+          ><ruby>巾<rt>jīn</rt></ruby></span
+        ><span class="word">，</span
+        ><span class="word"
+          ><ruby>在<rt>zài</rt></ruby></span
+        ><span class="word"
+          ><ruby>门<rt>mén</rt></ruby></span
+        ><span class="word"
+          ><ruby>口<rt>kǒu</rt></ruby></span
+        ><span class="word"
+          ><ruby>捡<rt>jiǎn</rt></ruby></span
+        ><span class="word"
+          ><ruby>到<rt>dào</rt></ruby></span
+        ><span class="word"
+          ><ruby>一<rt>yì</rt></ruby></span
+        ><span class="word"
+          ><ruby>盏<rt>zhǎn</rt></ruby></span
+        ><span class="word"
+          ><ruby>暖<rt>nuǎn</rt></ruby></span
+        ><span class="word"
+          ><ruby>黄<rt>huáng</rt></ruby></span
+        ><span class="word"
+          ><ruby>的<rt>de</rt></ruby></span
+        ><span class="word"
+          ><ruby>小<rt>xiǎo</rt></ruby></span
+        ><span class="word"
+          ><ruby>灯<rt>dēng</rt></ruby></span
+        ><span class="word"
+          ><ruby>笼<rt>long</rt></ruby></span
+        ><span class="word">。</span>
+      </p>
+
+      <p>
+        阿橙把灯笼举高，灯芯轻轻跳了一下。雪地发出咯吱咯吱的响声，风把围巾吹得飘起来，灯笼却一直亮着。他沿着小河往前走，河面结了一层薄冰，冰下还有水在慢慢流动。远处的屋顶像一排安静的小山，烟囱里冒出细细的白烟。阿橙想，纸条上写着送到屋顶上，那就一定有人在等这盏灯。他把灯笼抱在怀里，一步一步数着脚下的石阶，心里数到七的时候，风忽然停了。
+      </p>
+      <p>
+        镇子边上的老墙有一道裂缝，裂缝里长着一小丛青苔。阿橙把灯笼凑近，看见青苔上结着细小的霜花，像谁撒下的一把碎星星。他伸手碰了碰，霜花没有化，反倒亮了一下。墙后传来轻轻的咳嗽声，一只小刺猬缩成圆球，只露出两只黑亮的眼睛。小刺猬说，夜里太黑，它不敢回家。阿橙把灯笼放低，让光落在刺猬的脚边。
+      </p>
+      <p>
+        他们一起走过石桥，桥下的水把灯光揉成一条一条的金线。小刺猬走在前面，走几步就回头看一眼，好像怕灯光忽然不见。阿橙说，别怕，灯芯是我奶奶做的，能亮一整夜。刺猬问，奶奶在哪里。阿橙指了指屋顶，说，奶奶在屋顶上等我，她做了很多灯笼，每一盏都要送给怕黑的人。刺猬听了，把身子舒展开一点点。
+      </p>
+      <p>
+        到了梯子下面，小刺猬停下脚步。它说，梯子太高，它的刺会挂住横木。阿橙想了想，把围巾解下来，围在刺猬的脖子上，又把它放进自己的口袋里。口袋不大，刺猬刚好露出半个脑袋。阿橙一手提灯笼，一手扶着梯子，慢慢地往上爬。梯子吱呀吱呀地响，每响一声，刺猬就数一声。数到二十的时候，他们到了屋顶。
+      </p>
+
+      <!-- 满行宽 4:3 插图块：break-inside: avoid，整块推移，不跨页不裁切。 -->
+      <figure>
+        <img
+          src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAGUlEQVR4nGO4o6EBRwwaCwLgiEHD7QQcAQANCg3pBr9QDAAAAABJRU5ErkJggg=="
+          alt="探针插图：红绿蓝三条色带的 4:3 占位图"
+        />
+        <div class="fig-mark top">FIGMARK-TOP</div>
+        <div class="fig-mark bottom">FIGMARK-BOTTOM</div>
+      </figure>
+
+      <p>
+        屋顶上，小兔子背着邮包，正坐在烟囱旁边等他们。她把一叠信放在膝盖上，信纸被风吹得轻轻翻动。小兔子说，这些信都是写给怕黑的人的，可是她一个人送不完。阿橙把灯笼挂到屋顶的钩子上，暖暖的光一下子铺开，照见瓦片上的霜，也照见远处一条回家的小路。小刺猬从口袋里探出头，第一次看见这么高的地方。
+      </p>
+      <p>
+        小兔子把一封信念给他们听。信上说，我家的窗户朝北，夜里看不见月亮，我有点害怕。小兔子说，这封信要送到山脚下的木屋，可是下山的路要走过一片松林。阿橙说，我们一起去。他把灯笼从钩子上取下来，光跟着他走，瓦片上的霜一闪一闪，像在给他们指路。三个人排成一队，慢慢往下走。
+      </p>
+      <p>
+        松林里很静，只有雪从枝头落下的声音。小刺猬坐在口袋里，听见远处有滴答滴答的响动，原来是冰凌在滴水。阿橙把灯笼举到树枝下面，冰凌被照得透明，像一串小铃铛。小兔子说，等到春天，这些冰凌都会变成水，流进小河，再流到镇子外面去。阿橙说，那时候我们再来看，看看春天把灯笼照过的地方变成了什么样子。
+      </p>
+      <p>
+        山脚下的木屋亮着一盏很小的灯。他们把信从门缝里塞进去，屋里传来轻轻的脚步声。门开了一条缝，一位老爷爷接过信，读着读着就笑了。他说，谢谢你们，我今晚不怕黑了。阿橙把灯笼举高，让光照在老爷爷的门口。老爷爷说，这盏灯真暖。阿橙说，灯是奶奶做的，光是我们一起送来的。
+      </p>
+      <p>
+        回家的路上，雪停了。月亮从云后面出来，把屋顶照得亮亮的。小兔子把剩下的信抱在怀里，说，明天还要送。小刺猬从口袋里爬出来，说，明天它也要来。阿橙把围巾分了一半给小刺猬，三个人并排走着，看雪一点一点亮起来。屋顶上的灯笼还挂在那里，风一吹，它就轻轻摇一摇，好像在说，晚安，晚安。
+      </p>
+    </main>
+  </body>
+</html>
