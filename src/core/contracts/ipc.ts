@@ -78,7 +78,9 @@ export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: ServiceEr
 /** preload 暴露给渲染进程的完整 API：15 个 invoke 方法 + 事件订阅。 */
 export interface StorietteApi {
   generate(input: GenerateInput): Promise<IpcResult<InvokeOutput<'story:generate'>>>
-  retryGeneration(input: GenerationIdInput): Promise<IpcResult<InvokeOutput<'story:retry-generation'>>>
+  retryGeneration(
+    input: GenerationIdInput,
+  ): Promise<IpcResult<InvokeOutput<'story:retry-generation'>>>
   retryIllustration(
     input: IllustrationCommandInput,
   ): Promise<IpcResult<InvokeOutput<'story:retry-illustration'>>>
@@ -98,10 +100,10 @@ export interface StorietteApi {
   runPrint(input: PrintRunInput): Promise<IpcResult<InvokeOutput<'print:run'>>>
   getSettings(): Promise<IpcResult<InvokeOutput<'settings:get'>>>
   updateSettings(patch: SettingsPatch): Promise<IpcResult<InvokeOutput<'settings:update'>>>
-  testTextConnection(
-    input?: TextTestInput,
-  ): Promise<IpcResult<InvokeOutput<'settings:test-text'>>>
-  testImageConnection(input: ImageTestInput): Promise<IpcResult<InvokeOutput<'settings:test-image'>>>
+  testTextConnection(input?: TextTestInput): Promise<IpcResult<InvokeOutput<'settings:test-text'>>>
+  testImageConnection(
+    input: ImageTestInput,
+  ): Promise<IpcResult<InvokeOutput<'settings:test-image'>>>
   onGenerationEvent(listener: (event: GenerationEvent) => void): () => void
 }
 

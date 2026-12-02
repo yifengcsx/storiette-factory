@@ -194,12 +194,10 @@ export interface LibraryImportSummary {
 }
 
 export type LibraryExportResult =
-  | { status: 'cancelled' }
-  | ({ status: 'done'; filePath: string } & LibraryExportSummary)
+  { status: 'cancelled' } | ({ status: 'done'; filePath: string } & LibraryExportSummary)
 
 export type LibraryImportResult =
-  | { status: 'cancelled' }
-  | ({ status: 'done' } & LibraryImportSummary)
+  { status: 'cancelled' } | ({ status: 'done' } & LibraryImportSummary)
 
 export type PrintMode = 'system' | 'pdf'
 
