@@ -15,6 +15,7 @@ import type { Logger, LogLevel } from '@core/logging/logger'
 import { createIllustrationStore } from './illustration-store'
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xbe, 0xef])
+const WEBP_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x01, 0x02, 0x03, 0x04])
 
 interface RecordedLog {
   level: LogLevel
@@ -173,5 +174,188 @@ describe('IllustrationStore.saveTemp（spec §2.3 临时文件）', () => {
     expect(entries[0]).toMatchObject({ level: 'error', event: 'illustration.temp.write-failed' })
     expect(entries[0]?.context?.['generationId']).toBe('generation-1')
     expect(entries[0]?.context?.['sceneIndex']).toBe(0)
+  })
+})
+
+describe('IllustrationStore.promote（spec §2.3 成品写入顺序）', () => {
+  it('按 sceneIndex 升序移入 illustrations/<storyId>/，字节不变并返回成品路径', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    const sceneTwo = await store.saveTemp({
+      generationId: 'generation-1',
+      sceneIndex: 2,
+      bytes: PNG_BYTES,
+      ext: 'png',
+    })
+    const sceneZero = await store.saveTemp({
+      generationId: 'generation-1',
+      sceneIndex: 0,
+      bytes: WEBP_BYTES,
+      ext: 'webp',
+    })
+
+    const promoted = await store.promote('story-1', [sceneTwo, sceneZero])
+
+    const storyDir = join(root, 'illustrations', 'story-1')
+    expect(promoted).toEqual([
+      { storyId: 'story-1', sceneIndex: 0, fileName: '0.webp', path: join(storyDir, '0.webp') },
+      { storyId: 'story-1', sceneIndex: 2, fileName: '2.png', path: join(storyDir, '2.png') },
+    ])
+    expect(readdirSync(storyDir).sort()).toEqual(['0.webp', '2.png'])
+    expect(Array.from(readFileSync(join(storyDir, '0.webp')))).toEqual(Array.from(WEBP_BYTES))
+    expect(Array.from(readFileSync(join(storyDir, '2.png')))).toEqual(Array.from(PNG_BYTES))
+    expect(existsSync(join(root, 'tmp', 'generations', 'generation-1', '0.webp'))).toBe(false)
+    expect(existsSync(join(root, 'tmp', 'generations', 'generation-1', '2.png'))).toBe(false)
+  })
+
+  it('成品目录已有内容时拒绝移动，保留原内容与临时文件', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    const temp = await store.saveTemp({
+      generationId: 'generation-1',
+      sceneIndex: 0,
+      bytes: PNG_BYTES,
+      ext: 'png',
+    })
+    const storyDir = join(root, 'illustrations', 'story-1')
+    mkdirSync(storyDir, { recursive: true })
+    writeFileSync(join(storyDir, 'keep.png'), 'old-bytes')
+
+    await expect(store.promote('story-1', [temp])).rejects.toMatchObject({
+      code: ERROR_CODES.invalidState,
+    })
+
+    expect(readdirSync(storyDir)).toEqual(['keep.png'])
+    expect(readFileSync(join(storyDir, 'keep.png'), 'utf8')).toBe('old-bytes')
+    expect(existsSync(temp.tempPath)).toBe(true)
+  })
+
+  it('成品路径被文件占用时拒绝移动且不删除该文件', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    const temp = await store.saveTemp({
+      generationId: 'generation-1',
+      sceneIndex: 0,
+      bytes: PNG_BYTES,
+      ext: 'png',
+    })
+    mkdirSync(join(root, 'illustrations'), { recursive: true })
+    writeFileSync(join(root, 'illustrations', 'story-1'), 'occupied')
+
+    await expect(store.promote('story-1', [temp])).rejects.toMatchObject({
+      code: ERROR_CODES.invalidState,
+    })
+
+    expect(readFileSync(join(root, 'illustrations', 'story-1'), 'utf8')).toBe('occupied')
+    expect(existsSync(temp.tempPath)).toBe(true)
+  })
+
+  it('成品目录已存在但为空时允许写入（新故事重试）', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    const temp = await store.saveTemp({
+      generationId: 'generation-1',
+      sceneIndex: 0,
+      bytes: PNG_BYTES,
+      ext: 'png',
+    })
+    mkdirSync(join(root, 'illustrations', 'story-1'), { recursive: true })
+
+    const promoted = await store.promote('story-1', [temp])
+
+    expect(promoted.map((file) => file.fileName)).toEqual(['0.png'])
+    expect(readdirSync(join(root, 'illustrations', 'story-1'))).toEqual(['0.png'])
+  })
+
+  it('移动中途失败时回滚已移动文件与故事目录，不留半成品并收敛为 E_INTERNAL', async () => {
+    const root = makeRoot()
+    const { logger, entries } = createRecordingLogger()
+    const store = createIllustrationStore({ rootDir: root, logger })
+    const sceneZero = await store.saveTemp({
+      generationId: 'generation-1',
+      sceneIndex: 0,
+      bytes: PNG_BYTES,
+      ext: 'png',
+    })
+    const sceneOne = await store.saveTemp({
+      generationId: 'generation-1',
+      sceneIndex: 1,
+      bytes: WEBP_BYTES,
+      ext: 'webp',
+    })
+    // 第二个场景的临时文件缺失，移动必然失败。
+    rmSync(sceneOne.tempPath)
+
+    await expect(store.promote('story-1', [sceneZero, sceneOne])).rejects.toMatchObject({
+      code: ERROR_CODES.internal,
+    })
+
+    expect(existsSync(join(root, 'illustrations', 'story-1'))).toBe(false)
+    expect(entries.filter((entry) => entry.level === 'error')).toHaveLength(1)
+    expect(entries[0]).toMatchObject({
+      level: 'error',
+      event: 'illustration.promote.failed',
+      context: { storyId: 'story-1', reason: 'ENOENT' },
+    })
+  })
+
+  it('rename 跨设备失败时回退 copy+unlink，字节不变且临时源文件被删除', async () => {
+    const root = makeRoot()
+    const renameCalls: Array<[string, string]> = []
+    const store = createIllustrationStore({
+      rootDir: root,
+      rename: async (from, to) => {
+        renameCalls.push([from, to])
+        throw Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' })
+      },
+    })
+    const temp = await store.saveTemp({
+      generationId: 'generation-1',
+      sceneIndex: 0,
+      bytes: PNG_BYTES,
+      ext: 'png',
+    })
+
+    const promoted = await store.promote('story-1', [temp])
+
+    expect(renameCalls).toHaveLength(1)
+    expect(promoted[0]?.path).toBe(join(root, 'illustrations', 'story-1', '0.png'))
+    expect(Array.from(readFileSync(promoted[0]!.path))).toEqual(Array.from(PNG_BYTES))
+    expect(existsSync(temp.tempPath)).toBe(false)
+  })
+
+  it('拒绝非法 storyId 与伪造的临时文件名，不创建成品目录', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    const temp = await store.saveTemp({
+      generationId: 'generation-1',
+      sceneIndex: 0,
+      bytes: PNG_BYTES,
+      ext: 'png',
+    })
+
+    for (const storyId of ['', '.', '..', '../escape', 'a/b', 'a\\b', '/absolute']) {
+      await expect(store.promote(storyId, [temp])).rejects.toMatchObject({
+        code: ERROR_CODES.invalidInput,
+      })
+    }
+    expect(existsSync(join(root, 'illustrations'))).toBe(false)
+
+    for (const fileName of [
+      '',
+      '.',
+      '..',
+      '../escape.png',
+      'a/b.png',
+      'a\\b.png',
+      '/abs.png',
+      'bad\n.png',
+    ]) {
+      await expect(store.promote('story-1', [{ ...temp, fileName }])).rejects.toMatchObject({
+        code: ERROR_CODES.invalidInput,
+      })
+    }
+    expect(existsSync(join(root, 'illustrations'))).toBe(false)
+    expect(existsSync(temp.tempPath)).toBe(true)
   })
 })
