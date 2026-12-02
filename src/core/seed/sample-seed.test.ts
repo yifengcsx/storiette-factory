@@ -124,6 +124,26 @@ describe('簇内均匀', () => {
 
     expect([...seen].sort()).toEqual([...loveTags].sort())
   })
+
+  it('固定簇内标签集合时，各标签频次接近均匀', () => {
+    const love = MOTIF_CLUSTERS.find((cluster) => cluster.name === '爱')
+    const loveTags = (love?.tags ?? []) as readonly string[]
+    const recentMainTags = THEME_TAGS.map((tag) => tag.name).filter(
+      (name) => !loveTags.includes(name),
+    )
+    const seeds = sampleMany(2_000, recentMainTags)
+    const counts = new Map<string, number>()
+    for (const seed of seeds) {
+      counts.set(seed.main_tag, (counts.get(seed.main_tag) ?? 0) + 1)
+    }
+
+    const expected = seeds.length / loveTags.length
+    for (const tag of loveTags) {
+      const count = counts.get(tag) ?? 0
+      expect(count, tag).toBeGreaterThanOrEqual(expected * 0.7)
+      expect(count, tag).toBeLessThanOrEqual(expected * 1.3)
+    }
+  })
 })
 
 describe('最近主标签剔除', () => {
