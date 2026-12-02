@@ -10,6 +10,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import electronPath from 'electron'
+import { connectCdp, evaluate, waitFor } from '../lib/cdp.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const KEEP = process.argv.includes('--keep')
@@ -75,69 +76,6 @@ async function fetchPageTarget(port) {
   const response = await fetch(`http://127.0.0.1:${port}/json/list`)
   const targets = await response.json()
   return targets.find((target) => target.type === 'page' && target.webSocketDebuggerUrl)
-}
-
-async function waitFor(condition, timeoutMs, label, intervalMs = 100) {
-  const deadline = Date.now() + timeoutMs
-  let lastError = null
-  while (Date.now() < deadline) {
-    try {
-      const value = await condition()
-      if (value) {
-        return value
-      }
-    } catch (error) {
-      lastError = error
-    }
-    await new Promise((resolve) => setTimeout(resolve, intervalMs))
-  }
-  throw new Error(
-    `等待超时：${label}${lastError === null ? '' : `（最后错误：${lastError.message}）`}`,
-  )
-}
-
-function connectCdp(webSocketUrl) {
-  return new Promise((resolve, reject) => {
-    const socket = new WebSocket(webSocketUrl)
-    const pending = new Map()
-    let nextId = 1
-
-    const send = (method, params = {}) =>
-      new Promise((resolveCall, rejectCall) => {
-        const id = nextId
-        nextId += 1
-        pending.set(id, { resolve: resolveCall, reject: rejectCall })
-        socket.send(JSON.stringify({ id, method, params }))
-      })
-
-    socket.addEventListener('open', () => resolve({ send, close: () => socket.close() }))
-    socket.addEventListener('error', () => reject(new Error('CDP WebSocket 连接失败')))
-    socket.addEventListener('message', (event) => {
-      const message = JSON.parse(event.data)
-      const call = pending.get(message.id)
-      if (call === undefined) {
-        return
-      }
-      pending.delete(message.id)
-      if (message.error !== undefined) {
-        call.reject(new Error(message.error.message))
-      } else {
-        call.resolve(message.result)
-      }
-    })
-  })
-}
-
-async function evaluate(cdp, expression) {
-  const response = await cdp.send('Runtime.evaluate', {
-    expression,
-    awaitPromise: true,
-    returnByValue: true,
-  })
-  if (response.exceptionDetails !== undefined) {
-    throw new Error(`页面求值异常：${response.exceptionDetails.text ?? 'unknown'}`)
-  }
-  return response.result.value
 }
 
 const INITIAL_STATE_EXPRESSION = `(() => {
