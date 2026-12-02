@@ -464,6 +464,7 @@ export function Settings(props: SettingsProps) {
                       <button
                         type="button"
                         data-testid="settings-text-key-clear"
+                        aria-label="清除已保存的文本 API Key"
                         onClick={() => {
                           setTextKeyInput('')
                           setTextKeyClearing(true)
@@ -583,6 +584,7 @@ export function Settings(props: SettingsProps) {
                       <button
                         type="button"
                         data-testid="settings-image-key-clear"
+                        aria-label="清除已保存的百炼 API Key"
                         onClick={() => {
                           setImageKeyInput('')
                           setImageKeyClearing(true)
