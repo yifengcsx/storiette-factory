@@ -38,6 +38,7 @@ Status: open
 - [05 百炼密钥试跑验证](issues/05-bailian-key-smoke-test.md): wan2.7-image 真机可用（2048×1536 PNG、约 6 秒/张、异步+3s 轮询）；图片 URL 在 `output.choices[0].message.content[0].image`；水彩风格达成度高、跨图一致；估算 0.4 元/2 张；参考图与 seed 复现未测。
 - [06 故事创作提示词体系与质量标准](issues/06-story-prompt-rubric.md): 创作宪法分层提示词（红线全量/15 原则压缩/25 标签+消歧）；6–7 与 8–10 两档（350–550 / 500–750 字）；单次生成 + JSON 四维自检 + 本地硬校验 + 至多 1 次自动重写；换一篇带最近 5 篇避免清单；插图用 visual_anchor + 2–4 段落锚点场景（风格模板归 07）。终稿 `design/06-story-prompt-system.md`。
 - [07 视觉与排版规范（阅读器）](issues/07-typography-visual-spec.md): 采用 C 大字共读（Kaiti 24px / 行高 2.0 / 560px），借 A 的 2em 首行缩进与标点紧贴；拼音逐字 ruby 55% + 0.18em 左距；满栏插图无图注；加手动暖暗夜间模式（记住上次，不做自动）。样张 `prototypes/07-typography/`。
+- [08 数据模型与 IPC](issues/08-data-model-ipc.md): 只持久化成品（失败/取消会话不落库；≥1 张插图才算成品，规划 2–4）；SQLite 三表（stories / story_illustrations / settings）+ `PRAGMA user_version` 迁移；密钥 safeStorage 加密、只写不读、永不导出；单一 AI 编排接缝 `StoryService` + 生成事件流（generating/validating/rewriting/illustrating/done/failed）；导出为版本化 ZIP（manifest + images，按 id 合并且不覆盖）；阅读器偏好落库、最小窗口 880×600。
 
 ## Not yet specified
 
