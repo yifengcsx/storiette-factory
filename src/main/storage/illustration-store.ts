@@ -137,6 +137,16 @@ export function createIllustrationStore(options: IllustrationStoreOptions): Illu
     }
   }
 
+  /** 递归删除；`force` 让不存在也视为成功（幂等）。 */
+  const removeDirectory = async (dir: string, kind: 'final' | 'generation'): Promise<void> => {
+    try {
+      await rm(dir, { recursive: true, force: true })
+    } catch (error) {
+      logger.error('illustration.delete.failed', { kind, reason: errorCode(error) })
+      throw internalError('插图删除失败')
+    }
+  }
+
   return {
     /**
      * 同一 `generationId` + `sceneIndex` 重复保存按**覆盖**处理：重试同一场景时
@@ -203,20 +213,108 @@ export function createIllustrationStore(options: IllustrationStoreOptions): Illu
       }))
     },
 
-    async deleteFinal(_storyId: string): Promise<void> {
-      throw new Error('not implemented')
+    async deleteFinal(storyId: string): Promise<void> {
+      if (!isSafeSegment(storyId)) {
+        throw invalidPathError()
+      }
+      await removeDirectory(join(illustrationsRoot, storyId), 'final')
     },
 
-    async deleteGeneration(_generationId: string): Promise<void> {
-      throw new Error('not implemented')
+    async deleteGeneration(generationId: string): Promise<void> {
+      if (!isSafeSegment(generationId)) {
+        throw invalidPathError()
+      }
+      await removeDirectory(join(tempRoot, generationId), 'generation')
     },
 
-    resolveFinalPath(_storyId: string, _fileName: string): string {
-      throw new Error('not implemented')
+    /**
+     * 绝对成品路径，仅供 main 内部使用（22 导出、25 图片协议）；
+     * 绝不经 IPC 返回渲染层，渲染层只拿 `storiette-image://` URL。
+     */
+    resolveFinalPath(storyId: string, fileName: string): string {
+      if (!isSafeSegment(storyId) || !isSafeSegment(fileName)) {
+        throw invalidPathError()
+      }
+      return join(illustrationsRoot, storyId, fileName)
     },
 
-    async sweep(_options: SweepOptions): Promise<SweepResult> {
-      throw new Error('not implemented')
+    async sweep({ repository, logger: sweepLogger }: SweepOptions): Promise<SweepResult> {
+      let sweptTemp = 0
+      let sweptOrphans = 0
+      let errors = 0
+
+      const fail = (event: string, context: Record<string, unknown>, error: unknown): void => {
+        errors += 1
+        sweepLogger.error(event, { ...context, reason: errorCode(error) })
+      }
+
+      const removeSwept = async (
+        dir: string,
+        event: string,
+        context: Record<string, unknown>,
+      ): Promise<boolean> => {
+        try {
+          await rm(dir, { recursive: true, force: true })
+          return true
+        } catch (error) {
+          fail(event, context, error)
+          return false
+        }
+      }
+
+      // 只对启动时已存在的目录做一次快照；之后新建的会话目录不会被误删。
+      const tempSnapshot = await readdir(tempRoot).catch((error: unknown) => {
+        if (isEnoent(error)) {
+          return []
+        }
+        fail('illustration.sweep.temp-scan-failed', {}, error)
+        return null
+      })
+
+      for (const entry of tempSnapshot ?? []) {
+        if (
+          await removeSwept(join(tempRoot, entry), 'illustration.sweep.temp-failed', {
+            generationId: entry,
+          })
+        ) {
+          sweptTemp += 1
+        }
+      }
+
+      const illustrationSnapshot = await readdir(illustrationsRoot).catch((error: unknown) => {
+        if (isEnoent(error)) {
+          return []
+        }
+        fail('illustration.sweep.orphan-scan-failed', {}, error)
+        return null
+      })
+
+      for (const entry of illustrationSnapshot ?? []) {
+        const storyDir = join(illustrationsRoot, entry)
+        const context = { storyId: entry }
+        if (!isSafeSegment(entry)) {
+          if (await removeSwept(storyDir, 'illustration.sweep.orphan-failed', context)) {
+            sweptOrphans += 1
+          }
+          continue
+        }
+        let hasStoryRow: boolean
+        try {
+          hasStoryRow = await repository.exists(entry)
+        } catch (error) {
+          // 无法判定归属时保留目录，交给下次启动再清。
+          fail('illustration.sweep.orphan-check-failed', context, error)
+          continue
+        }
+        if (hasStoryRow) {
+          continue
+        }
+        if (await removeSwept(storyDir, 'illustration.sweep.orphan-failed', context)) {
+          sweptOrphans += 1
+        }
+      }
+
+      return { sweptTemp, sweptOrphans, errors }
     },
   }
 }

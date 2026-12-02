@@ -11,11 +11,27 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ERROR_CODES } from '@core/contracts/errors'
+import type { StoryRepository } from '@core/contracts/ports'
 import type { Logger, LogLevel } from '@core/logging/logger'
 import { createIllustrationStore } from './illustration-store'
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xbe, 0xef])
 const WEBP_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x01, 0x02, 0x03, 0x04])
+
+/** sweep 只调用 `exists`；其余方法显式抛错，防止测试无意触碰。 */
+function fakeRepository(exists: (storyId: string) => Promise<boolean>): StoryRepository {
+  const unused = (): never => {
+    throw new Error('unused repository method')
+  }
+  return {
+    exists,
+    insertStory: unused,
+    list: unused,
+    load: unused,
+    recent: unused,
+    listAllForExport: unused,
+  } as unknown as StoryRepository
+}
 
 interface RecordedLog {
   level: LogLevel
@@ -357,5 +373,228 @@ describe('IllustrationStore.promote（spec §2.3 成品写入顺序）', () => {
     }
     expect(existsSync(join(root, 'illustrations'))).toBe(false)
     expect(existsSync(temp.tempPath)).toBe(true)
+  })
+})
+
+describe('IllustrationStore 删除与成品路径', () => {
+  it('deleteFinal 递归删除故事目录且幂等，不删除 illustrations 根', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    const storyDir = join(root, 'illustrations', 'story-1')
+    mkdirSync(join(storyDir, 'nested'), { recursive: true })
+    writeFileSync(join(storyDir, '0.png'), 'first')
+    writeFileSync(join(storyDir, 'nested', '1.png'), 'second')
+
+    await store.deleteFinal('story-1')
+
+    expect(existsSync(storyDir)).toBe(false)
+    expect(existsSync(join(root, 'illustrations'))).toBe(true)
+    await expect(store.deleteFinal('story-1')).resolves.toBeUndefined()
+    await expect(store.deleteFinal('never-created')).resolves.toBeUndefined()
+  })
+
+  it('deleteGeneration 递归删除会话临时目录且幂等，不影响其他会话', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    const generationDir = join(root, 'tmp', 'generations', 'generation-1')
+    mkdirSync(join(generationDir, 'nested'), { recursive: true })
+    writeFileSync(join(generationDir, 'nested', '0.png'), 'bytes')
+    const otherDir = join(root, 'tmp', 'generations', 'generation-2')
+    mkdirSync(otherDir, { recursive: true })
+
+    await store.deleteGeneration('generation-1')
+
+    expect(existsSync(generationDir)).toBe(false)
+    expect(existsSync(otherDir)).toBe(true)
+    await expect(store.deleteGeneration('generation-1')).resolves.toBeUndefined()
+    await expect(store.deleteGeneration('never-created')).resolves.toBeUndefined()
+  })
+
+  it('删除与成品路径解析拒绝非法 id，不触碰文件系统', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    const sentinel = join(root, 'illustrations', 'story-1', '0.png')
+    mkdirSync(join(root, 'illustrations', 'story-1'), { recursive: true })
+    writeFileSync(sentinel, 'keep')
+
+    for (const storyId of ['', '.', '..', '../escape', 'a/b', 'a\\b', '/absolute']) {
+      await expect(store.deleteFinal(storyId)).rejects.toMatchObject({
+        code: ERROR_CODES.invalidInput,
+      })
+      await expect(store.deleteGeneration(storyId)).rejects.toMatchObject({
+        code: ERROR_CODES.invalidInput,
+      })
+      expect(() => store.resolveFinalPath(storyId, '0.png')).toThrow(
+        expect.objectContaining({ code: ERROR_CODES.invalidInput }),
+      )
+    }
+
+    for (const fileName of [
+      '',
+      '.',
+      '..',
+      '../0.png',
+      'a/b.png',
+      'a\\b.png',
+      '/0.png',
+      'bad\n.png',
+    ]) {
+      expect(() => store.resolveFinalPath('story-1', fileName)).toThrow(
+        expect.objectContaining({ code: ERROR_CODES.invalidInput }),
+      )
+    }
+
+    expect(existsSync(sentinel)).toBe(true)
+  })
+})
+
+describe('IllustrationStore.sweep（启动清扫，spec §2.3）', () => {
+  it('清空启动时已存在的 tmp/generations 子目录并计数；目录缺失视为成功', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    mkdirSync(join(root, 'tmp', 'generations', 'generation-1', 'nested'), { recursive: true })
+    writeFileSync(join(root, 'tmp', 'generations', 'generation-1', 'nested', '0.png'), 'stale')
+    mkdirSync(join(root, 'tmp', 'generations', 'generation-2'), { recursive: true })
+    const { logger } = createRecordingLogger()
+    const repository = fakeRepository(async () => false)
+
+    const result = await store.sweep({ repository, logger })
+
+    expect(result).toEqual({ sweptTemp: 2, sweptOrphans: 0, errors: 0 })
+    expect(readdirSync(join(root, 'tmp', 'generations'))).toEqual([])
+
+    const again = await store.sweep({ repository, logger })
+    expect(again).toEqual({ sweptTemp: 0, sweptOrphans: 0, errors: 0 })
+
+    const freshStore = createIllustrationStore({ rootDir: makeRoot() })
+    await expect(freshStore.sweep({ repository, logger })).resolves.toEqual({
+      sweptTemp: 0,
+      sweptOrphans: 0,
+      errors: 0,
+    })
+  })
+
+  it('删除孤儿与形状非法的插图目录，保留有故事行的目录与 illustrations 根', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    const illustrationsRoot = join(root, 'illustrations')
+    for (const name of ['known-story', 'orphan-story', 'bad name', '故事']) {
+      mkdirSync(join(illustrationsRoot, name), { recursive: true })
+      writeFileSync(join(illustrationsRoot, name, '0.png'), name)
+    }
+    const queried: string[] = []
+    const repository = fakeRepository(async (storyId) => {
+      queried.push(storyId)
+      return storyId === 'known-story'
+    })
+    const { logger, entries } = createRecordingLogger()
+
+    const result = await store.sweep({ repository, logger })
+
+    expect(result).toEqual({ sweptTemp: 0, sweptOrphans: 3, errors: 0 })
+    expect(readdirSync(illustrationsRoot)).toEqual(['known-story'])
+    expect(readFileSync(join(illustrationsRoot, 'known-story', '0.png'), 'utf8')).toBe(
+      'known-story',
+    )
+    expect(queried.sort()).toEqual(['known-story', 'orphan-story'])
+    expect(entries.filter((entry) => entry.level === 'error')).toEqual([])
+  })
+
+  it('单个目录查询失败只记日志并继续，无法判定归属的目录保留', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    mkdirSync(join(root, 'illustrations', 'boom'), { recursive: true })
+    mkdirSync(join(root, 'illustrations', 'orphan'), { recursive: true })
+    const repository = fakeRepository(async (storyId) => {
+      if (storyId === 'boom') {
+        throw Object.assign(new Error('db locked'), { code: 'SQLITE_BUSY' })
+      }
+      return false
+    })
+    const { logger, entries } = createRecordingLogger()
+
+    const result = await store.sweep({ repository, logger })
+
+    expect(result).toEqual({ sweptTemp: 0, sweptOrphans: 1, errors: 1 })
+    expect(existsSync(join(root, 'illustrations', 'boom'))).toBe(true)
+    expect(existsSync(join(root, 'illustrations', 'orphan'))).toBe(false)
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({
+      level: 'error',
+      event: 'illustration.sweep.orphan-check-failed',
+      context: { storyId: 'boom' },
+    })
+  })
+
+  it('临时目录扫描失败不抛出，记日志后继续清扫孤儿插图', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    mkdirSync(join(root, 'tmp'), { recursive: true })
+    writeFileSync(join(root, 'tmp', 'generations'), 'not-a-directory')
+    mkdirSync(join(root, 'illustrations', 'orphan'), { recursive: true })
+    const repository = fakeRepository(async () => false)
+    const { logger, entries } = createRecordingLogger()
+
+    const result = await store.sweep({ repository, logger })
+
+    expect(result).toEqual({ sweptTemp: 0, sweptOrphans: 1, errors: 1 })
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({
+      level: 'error',
+      event: 'illustration.sweep.temp-scan-failed',
+    })
+    expect(existsSync(join(root, 'tmp', 'generations'))).toBe(true)
+  })
+
+  it('插图目录扫描失败不抛出，返回错误计数且不删除该路径', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    writeFileSync(join(root, 'illustrations'), 'not-a-directory')
+    const repository = fakeRepository(async () => false)
+    const { logger, entries } = createRecordingLogger()
+
+    const result = await store.sweep({ repository, logger })
+
+    expect(result).toEqual({ sweptTemp: 0, sweptOrphans: 0, errors: 1 })
+    expect(entries[0]).toMatchObject({
+      level: 'error',
+      event: 'illustration.sweep.orphan-scan-failed',
+    })
+    expect(readFileSync(join(root, 'illustrations'), 'utf8')).toBe('not-a-directory')
+  })
+
+  it('清扫只处理启动快照：清扫期间新建的会话临时目录不会被删除', async () => {
+    const root = makeRoot()
+    const store = createIllustrationStore({ rootDir: root })
+    const generationsRoot = join(root, 'tmp', 'generations')
+    mkdirSync(join(generationsRoot, 'old-session', 'nested'), { recursive: true })
+    mkdirSync(join(root, 'illustrations', 'known'), { recursive: true })
+
+    let releaseExists: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      releaseExists = resolve
+    })
+    let signalExistsCalled: () => void = () => {}
+    const existsCalled = new Promise<void>((resolve) => {
+      signalExistsCalled = resolve
+    })
+    const repository = fakeRepository(async () => {
+      signalExistsCalled()
+      await gate
+      return true
+    })
+    const { logger } = createRecordingLogger()
+
+    const sweeping = store.sweep({ repository, logger })
+    await existsCalled
+    // 此时 tmp 快照已处理完；模拟并发会话在清扫中途创建新目录。
+    mkdirSync(join(generationsRoot, 'new-session'))
+    releaseExists()
+
+    const result = await sweeping
+
+    expect(result).toEqual({ sweptTemp: 1, sweptOrphans: 0, errors: 0 })
+    expect(existsSync(join(generationsRoot, 'old-session'))).toBe(false)
+    expect(existsSync(join(generationsRoot, 'new-session'))).toBe(true)
   })
 })
