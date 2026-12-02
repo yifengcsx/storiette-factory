@@ -32,6 +32,11 @@ describe('生产 CSP', () => {
   it('样式允许 Tailwind 内联样式所需的 unsafe-inline', () => {
     expect(directive(policy, 'style-src')).toContain("'unsafe-inline'")
   })
+
+  it('不引入 file://（插图只走 storiette-image:）', () => {
+    expect(policy).not.toContain('file:')
+    expect(directive(policy, 'img-src') ?? '').not.toContain('file:')
+  })
 })
 
 describe('开发 CSP', () => {
