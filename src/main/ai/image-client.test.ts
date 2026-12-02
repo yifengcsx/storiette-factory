@@ -880,6 +880,56 @@ describe('DashScope 图像客户端', () => {
     expect(submitCount).toBe(2)
   })
 
+  it('retryKey 没有自己的 URL 时不借用其它场景的全局 URL，而是重新提交', async () => {
+    const bytesA = new Uint8Array([0xaa, 0x10])
+    const bytesB = new Uint8Array([0xbb, 0x20])
+    let submitCount = 0
+    let downloadsA = 0
+    const server = await stub((request, response) => {
+      if (request.method === 'POST') {
+        submitCount += 1
+        const body = JSON.parse(request.body) as {
+          input?: { messages?: Array<{ content?: Array<{ text?: string }> }> }
+        }
+        const prompt = body.input?.messages?.[0]?.content?.[0]?.text ?? ''
+        sendJson(response, 200, {
+          output: { task_id: prompt.includes('场景A') ? 'task-only-a' : 'task-only-b' },
+        })
+        return
+      }
+      if (request.path === '/api/v1/tasks/task-only-a') {
+        sendJson(response, 200, taskSucceeded(`http://${request.headers.host}/files/only-a.png`))
+        return
+      }
+      if (request.path === '/api/v1/tasks/task-only-b') {
+        sendJson(response, 200, taskSucceeded(`http://${request.headers.host}/files/only-b.png`))
+        return
+      }
+      if (request.path === '/files/only-a.png') {
+        downloadsA += 1
+        sendBytes(response, 200, 'image/png', bytesA)
+        return
+      }
+      if (request.path === '/files/only-b.png') {
+        sendBytes(response, 200, 'image/png', bytesB)
+        return
+      }
+      sendJson(response, 404, { code: 'NotFound' })
+    })
+
+    const client = createImageClient({ baseUrl: `${server.baseUrl}/api/v1`, sleep: async () => {} })
+    await client.generateOne({ prompt: '场景A', apiKey: API_KEY, retryKey: 'gen-4:0' })
+    const retried = await client.retryDownload({
+      prompt: '场景B',
+      apiKey: API_KEY,
+      retryKey: 'gen-4:1',
+    })
+
+    expect(submitCount).toBe(2)
+    expect(downloadsA).toBe(1)
+    expect(Buffer.from(retried.bytes).equals(Buffer.from(bytesB))).toBe(true)
+  })
+
   it('retryKey 的下载遇瞬时 5xx：手动重试抛错且不增加提交次数', async () => {
     let downloads = 0
     const server = await stub((request, response) => {

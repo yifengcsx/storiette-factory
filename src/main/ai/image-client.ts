@@ -288,7 +288,9 @@ export function createImageClient(options: ImageClientOptions = {}): DashScopeIm
     throwIfAborted(request.signal)
     const keyedUrl =
       request.retryKey === undefined ? null : (keyedImageUrls.get(request.retryKey) ?? null)
-    const candidate = request.url ?? keyedUrl ?? lastImageUrl
+    // 带 retryKey 时绝不借用全局「最近 URL」：否则会下载到别的场景的图；
+    // 没有本场景 URL 就重新提交。全局值只留给未传 key 的旧调用方作兼容。
+    const candidate = request.url ?? (request.retryKey === undefined ? lastImageUrl : keyedUrl)
     if (candidate) {
       try {
         return await download(candidate, request.signal)
