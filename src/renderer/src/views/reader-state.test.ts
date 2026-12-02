@@ -53,9 +53,10 @@ describe('buildReaderBlocks', () => {
   })
 
   it('锚定最后一段的插图保留在末段之后，不做特殊处理', () => {
-    const blocks = buildReaderBlocks(['第一段', '第二段'], [
-      { sceneIndex: 0, afterParagraph: 2, url: 'storiette-image://story-1/0.png' },
-    ])
+    const blocks = buildReaderBlocks(
+      ['第一段', '第二段'],
+      [{ sceneIndex: 0, afterParagraph: 2, url: 'storiette-image://story-1/0.png' }],
+    )
 
     expect(blocks.map((block) => block.kind)).toEqual(['paragraph', 'paragraph', 'illustration'])
   })
@@ -106,7 +107,12 @@ describe('selectFontSize', () => {
 describe('readerMetaText', () => {
   it('元信息为「年龄带 · 主标签 · 辅标签 · 字数」，分隔符统一为 ·', () => {
     expect(
-      readerMetaText({ ageBand: '6-7', mainTag: '勇气', subTags: ['亲情', '成长'], wordCount: 381 }),
+      readerMetaText({
+        ageBand: '6-7',
+        mainTag: '勇气',
+        subTags: ['亲情', '成长'],
+        wordCount: 381,
+      }),
     ).toBe('6–7 岁 · 勇气 · 亲情 · 成长 · 约 381 字')
   })
 
