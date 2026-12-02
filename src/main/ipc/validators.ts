@@ -58,7 +58,7 @@ function assertKnownKeys(
 ): void {
   for (const key of Object.keys(record)) {
     if (!allowed.includes(key)) {
-      throw invalidInput(`${where}含未知键：${key}`)
+      throw invalidInput(`${where} 含未知键：${key}`)
     }
   }
 }

@@ -339,4 +339,30 @@ describe('DB 打开失败：阻塞错误并退出，不重建', () => {
     db?.close()
     expect((await stat(dbPath)).isFile()).toBe(true)
   })
+
+  it('迁移失败与打开失败同等处理：提示、退出、保留原库', async () => {
+    const root = await makeTempRoot()
+    const dbPath = join(root, 'library.db')
+    const dialog = { showErrorBox: vi.fn() }
+    const app = { exit: vi.fn() }
+
+    const db = openDatabaseOrExit({
+      dbPath,
+      dialog,
+      app,
+      logger: makeLogger(),
+      migrate: () => {
+        throw Object.assign(new Error('故事库升级失败'), {
+          code: 'E_DB',
+          message: '故事库升级失败',
+        })
+      },
+    })
+
+    expect(db).toBeNull()
+    expect(dialog.showErrorBox).toHaveBeenCalledWith('无法打开故事库', '故事库升级失败')
+    expect(app.exit).toHaveBeenCalledWith(1)
+    // 空库文件可能已被创建，但绝不能被清空/重建。
+    expect((await stat(dbPath)).isFile()).toBe(true)
+  })
 })

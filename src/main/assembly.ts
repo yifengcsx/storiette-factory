@@ -10,6 +10,7 @@ import { toServiceError } from '@core/contracts/errors'
 import type { GenerationEvent } from '@core/contracts/types'
 import type { Logger } from '@core/logging/logger'
 import { openDatabase } from './db/open-database'
+import { runMigrations } from './db/migrations'
 
 export interface TestHooks {
   userDataDir: string | null
@@ -31,6 +32,8 @@ export interface OpenDatabaseOptions {
   logger: Logger
   /** 测试可替换；生产使用 17 号票的真实打开逻辑。 */
   open?: (filePath: string) => Database.Database
+  /** 测试可替换；生产使用 17 号票的有序迁移。 */
+  migrate?: (db: Database.Database) => void
 }
 
 const DB_FAILURE_TITLE = '无法打开故事库'
@@ -44,7 +47,19 @@ const DB_FAILURE_FALLBACK = '故事库无法打开，应用将退出'
  */
 export function openDatabaseOrExit(options: OpenDatabaseOptions): Database.Database | null {
   try {
-    return (options.open ?? openDatabase)(options.dbPath)
+    const db = (options.open ?? openDatabase)(options.dbPath)
+    const migrate = options.migrate ?? runMigrations
+    try {
+      migrate(db)
+      return db
+    } catch (error) {
+      try {
+        db.close()
+      } catch {
+        // 关闭失败不覆盖原始迁移错误。
+      }
+      throw error
+    }
   } catch (error) {
     const failure = toServiceError(error)
     options.logger.error('app.db.open-failed', { code: failure.code })
