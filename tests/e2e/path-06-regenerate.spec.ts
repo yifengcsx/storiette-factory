@@ -1,4 +1,5 @@
 import { configureSettings, expect, test } from './fixtures'
+import { REGENERATED_TITLE } from './story-fixture'
 
 /**
  * 路径 6（spec E2E 冒烟 6）：成品预览 → 换一篇 → 新旧两篇都在书架；
@@ -48,13 +49,14 @@ test('路径 6：换一篇后新旧两篇都在书架且请求带避免清单', 
   await expect(page.getByTestId('story-title')).toHaveText(firstStory?.title ?? '')
 
   // 换一篇：沿用随机惊喜模式，避免清单包含刚入库的当前篇。
+  // 出现场到成品可能只有几十毫秒（stub 立即成功），直接等新标题出现，
+  // 不把「正在创作…」这一瞬态当作本路径的断言对象（四阶段在路径 2 锁定）。
   await page.getByTestId('regenerate').click()
-  await expect(page.getByTestId('studio-generating')).toBeVisible()
-  await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('story-title')).toHaveText(REGENERATED_TITLE, { timeout: 60_000 })
 
   const secondStory = stub.stories[1]
   expect(secondStory).toBeDefined()
-  await expect(page.getByTestId('story-title')).toHaveText(secondStory?.title ?? '')
+  expect(secondStory?.title).toBe(REGENERATED_TITLE)
   expect(secondStory?.title).not.toBe(firstStory?.title)
 
   // 文本请求恰两次：一次原创、一次换一篇；换一篇请求带避免清单。
