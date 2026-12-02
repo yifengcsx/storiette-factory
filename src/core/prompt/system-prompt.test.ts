@@ -66,7 +66,9 @@ function numberedItems(text: string): string[] {
 
 describe('PROMPT_VERSION', () => {
   it('版本号初始为字面量 1', () => {
-    expect(PROMPT_VERSION).toBe('1')
+    // 字面量类型：若常量被放宽为 string，这一行无法通过 typecheck。
+    const literal: '1' = PROMPT_VERSION
+    expect(literal).toBe('1')
   })
 })
 
