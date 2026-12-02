@@ -1,4 +1,4 @@
-import type { AgeBand, CreativeSeed } from '../contracts/types'
+import type { AgeBand } from '../contracts/types'
 import { AGE_BANDS, HARD_WORD_COUNT } from '../rules/age-bands'
 import { BANNED_NAMES } from '../rules/banned-names'
 import {
@@ -8,6 +8,7 @@ import {
 } from '../rules/banned-phrases'
 import { ENDING_FORMS, type EndingForm } from '../rules/endings'
 import { THEME_TAGS } from '../rules/tags'
+import type { Seed } from '../seed/types'
 import { countCjkHan } from './cjk-count'
 import { parseStoryJson, type JsonObject } from './parse-story-json'
 import { collectSoftWarnings } from './soft-warnings'
@@ -30,7 +31,8 @@ export type ValidateStoryInput =
       readonly raw: string
       readonly ageBand: AgeBand
       readonly mode: 'surprise'
-      readonly seed: CreativeSeed
+      /** spec §4.7 的种子对象（snake_case，与 15 号票 `Seed` 同形）。 */
+      readonly seed: Seed
     }
 
 /** 自检在字段层只要求是对象；四键与分数由第 6 条硬校验判定。 */
@@ -547,7 +549,7 @@ function checkModeConsistency(
   mainTag: string,
   input: ValidateStoryInput,
 ): readonly ValidationIssue[] {
-  if (input.mode === 'inspiration' || mainTag === input.seed.mainTag) {
+  if (input.mode === 'inspiration' || mainTag === input.seed.main_tag) {
     return []
   }
 
@@ -555,8 +557,8 @@ function checkModeConsistency(
     {
       code: 'MODE_TAG_MISMATCH',
       path: 'main_tag',
-      message: `main_tag=${mainTag}，与随机种子主标签「${input.seed.mainTag}」不一致。`,
-      detail: input.seed.mainTag,
+      message: `main_tag=${mainTag}，与随机种子主标签「${input.seed.main_tag}」不一致。`,
+      detail: input.seed.main_tag,
     },
   ]
 }

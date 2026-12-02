@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { AgeBand, CreativeSeed } from '../contracts/types'
+import type { AgeBand } from '../contracts/types'
 import { BANNED_NAMES } from '../rules/banned-names'
 import { ENDING_FORMS } from '../rules/endings'
 import { THEME_TAGS } from '../rules/tags'
+import type { Seed } from '../seed/types'
 import type { RawStoryOutput, SoftWarning, ValidationIssue, ValidationResult } from './types'
 import { validateStory } from './validate-story'
 
@@ -91,7 +92,7 @@ function run(story: RawStoryOutput, ageBand: AgeBand = '6-7'): ValidationResult 
 
 function runSurprise(
   story: RawStoryOutput,
-  seed: CreativeSeed,
+  seed: Seed,
   ageBand: AgeBand = '6-7',
 ): ValidationResult {
   return validateStory({ raw: JSON.stringify(story), ageBand, mode: 'surprise', seed })
@@ -576,8 +577,8 @@ describe('⑧ 禁用专名', () => {
 })
 
 describe('⑨ 模式一致性', () => {
-  const seed: CreativeSeed = {
-    mainTag: '分享',
+  const seed: Seed = {
+    main_tag: '分享',
     character: '小松鼠',
     scene: '春日森林',
     object: '围巾',
@@ -588,7 +589,7 @@ describe('⑨ 模式一致性', () => {
   })
 
   it('随机惊喜模式主标签与种子不一致时失败', () => {
-    const issues = expectFailure(runSurprise(makeStory(), { ...seed, mainTag: '机智' }))
+    const issues = expectFailure(runSurprise(makeStory(), { ...seed, main_tag: '机智' }))
 
     expect(issueCodes(issues)).toEqual(['MODE_TAG_MISMATCH'])
     expect(issues[0].path).toBe('main_tag')
@@ -681,8 +682,8 @@ describe('软提示', () => {
   })
 
   it('种子角色/场景/物件未在正文出现时逐个记录', () => {
-    const missingSeed: CreativeSeed = {
-      mainTag: '分享',
+    const missingSeed: Seed = {
+      main_tag: '分享',
       character: '小熊',
       scene: '秋日果园',
       object: '风铃',
@@ -698,8 +699,8 @@ describe('软提示', () => {
 
     const paragraphs = makeParagraphs(400)
     paragraphs[0] += '小松鼠在春日森林里摇响风铃。'
-    const presentSeed: CreativeSeed = {
-      mainTag: '分享',
+    const presentSeed: Seed = {
+      main_tag: '分享',
       character: '小松鼠',
       scene: '春日森林',
       object: '风铃',

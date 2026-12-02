@@ -1,5 +1,6 @@
-import type { AgeBand, CreativeSeed } from '../contracts/types'
+import type { AgeBand } from '../contracts/types'
 import { AGE_BANDS } from '../rules/age-bands'
+import type { Seed } from '../seed/types'
 import { countCjkHan } from './cjk-count'
 import type { RawStoryOutput, SoftWarning } from './types'
 
@@ -35,7 +36,7 @@ const SEED_PRESENCE_FIELDS = [
 export function collectSoftWarnings(
   story: SoftWarningStory,
   ageBand: AgeBand,
-  seed?: CreativeSeed,
+  seed?: Seed,
 ): SoftWarning[] {
   const warnings: SoftWarning[] = []
   const band = AGE_BANDS[ageBand]
@@ -118,7 +119,7 @@ export function collectSoftWarnings(
   return warnings
 }
 
-function collectSeedWarnings(paragraphs: readonly string[], seed: CreativeSeed): SoftWarning[] {
+function collectSeedWarnings(paragraphs: readonly string[], seed: Seed): SoftWarning[] {
   const text = paragraphs.join('')
   const warnings: SoftWarning[] = []
 
