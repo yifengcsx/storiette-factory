@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "npm run rebuild:node && vitest run",
     "test:e2e": "node -e \"console.log('E2E 由 31 号票接入')\"",
+    "smoke:assembly": "npm run build && node scripts/assembly-smoke/run.mjs",
     "rebuild:node": "npm rebuild better-sqlite3",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
     "format": "prettier --write .",
