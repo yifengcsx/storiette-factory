@@ -44,16 +44,49 @@ export const test = base.extend<{ harness: Harness }>({
       await use(harness)
     } finally {
       const failed = testInfo.status !== testInfo.expectedStatus
+      await stopTrace(harness, failed)
       await harness.app.close().catch(() => {})
       await harness.stub.close().catch(() => {})
       if (failed) {
+        await harness.page
+          .screenshot({ path: path.join(harness.tmpDir, 'failure.png') })
+          .catch(() => {})
         console.log(`[e2e] 失败现场保留：${harness.tmpDir}`)
+        console.log(`[e2e] stub 请求摘要：${JSON.stringify(stubSummary(harness.stub))}`)
       } else {
         await rm(harness.tmpDir, { recursive: true, force: true })
       }
     }
   },
 })
+
+/** 失败时把 Electron 的 context trace 与截图留在临时目录，便于诊断。 */
+async function stopTrace(harness: Harness, failed: boolean): Promise<void> {
+  const context = harness.app.context()
+  if (failed) {
+    await context.tracing.stop({ path: path.join(harness.tmpDir, 'trace.zip') }).catch(() => {})
+    return
+  }
+  await context.tracing.stop().catch(() => {})
+}
+
+/** 只含方法/路径/计数，不含 Authorization 或请求体，避免日志带出假密钥。 */
+function stubSummary(stub: StubServer): Record<string, unknown> {
+  return {
+    requests: stub.requests.map((request) => `${request.method} ${request.path}`),
+    textRequests: stub.textRequests.map((request) => ({
+      model: request.model,
+      isStoryRequest: request.isStoryRequest,
+      userMessageLength: request.userMessage.length,
+    })),
+    imageSubmits: stub.imageSubmits.map((submit) => ({
+      taskId: submit.taskId,
+      size: submit.size,
+    })),
+    taskPolls: stub.taskPolls,
+    imageDownloads: stub.imageDownloads,
+  }
+}
 
 export { expect }
 
@@ -91,6 +124,7 @@ async function launchHarness(options: LaunchOptions = {}): Promise<Harness> {
   await page.waitForFunction(
     () => typeof (window as unknown as StorietteWindow).storiette === 'object',
   )
+  await app.context().tracing.start({ screenshots: true, snapshots: true, sources: true })
 
   return { app, page, stub, tmpDir, userDataDir }
 }
