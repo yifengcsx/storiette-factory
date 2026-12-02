@@ -214,8 +214,18 @@ describe('IllustrationStore.promote（spec §2.3 成品写入顺序）', () => {
 
     const storyDir = join(root, 'illustrations', 'story-1')
     expect(promoted).toEqual([
-      { storyId: 'story-1', sceneIndex: 0, fileName: '0.webp', path: join(storyDir, '0.webp') },
-      { storyId: 'story-1', sceneIndex: 2, fileName: '2.png', path: join(storyDir, '2.png') },
+      {
+        storyId: 'story-1',
+        sceneIndex: 0,
+        fileName: '0.webp',
+        path: join('illustrations', 'story-1', '0.webp'),
+      },
+      {
+        storyId: 'story-1',
+        sceneIndex: 2,
+        fileName: '2.png',
+        path: join('illustrations', 'story-1', '2.png'),
+      },
     ])
     expect(readdirSync(storyDir).sort()).toEqual(['0.webp', '2.png'])
     expect(Array.from(readFileSync(join(storyDir, '0.webp')))).toEqual(Array.from(WEBP_BYTES))
@@ -335,8 +345,8 @@ describe('IllustrationStore.promote（spec §2.3 成品写入顺序）', () => {
     const promoted = await store.promote('story-1', [temp])
 
     expect(renameCalls).toHaveLength(1)
-    expect(promoted[0]?.path).toBe(join(root, 'illustrations', 'story-1', '0.png'))
-    expect(Array.from(readFileSync(promoted[0]!.path))).toEqual(Array.from(PNG_BYTES))
+    expect(promoted[0]?.path).toBe(join('illustrations', 'story-1', '0.png'))
+    expect(Array.from(readFileSync(join(root, promoted[0]!.path)))).toEqual(Array.from(PNG_BYTES))
     expect(existsSync(temp.tempPath)).toBe(false)
   })
 

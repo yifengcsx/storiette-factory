@@ -174,6 +174,11 @@ export function createIllustrationStore(options: IllustrationStoreOptions): Illu
       return { generationId: input.generationId, sceneIndex: input.sceneIndex, fileName, tempPath }
     },
 
+    /**
+     * 按 `sceneIndex` 升序移入 `<root>/illustrations/<storyId>/`。
+     * 返回的 `path` 是相对 `rootDir` 的成品路径；绝对路径只经 `resolveFinalPath`
+     * 供 main 内部使用，绝不经 IPC 返回渲染层。
+     */
     async promote(storyId: string, files: TempIllustration[]): Promise<PromotedIllustration[]> {
       if (!isSafeSegment(storyId)) {
         throw invalidPathError()
@@ -209,7 +214,7 @@ export function createIllustrationStore(options: IllustrationStoreOptions): Illu
         storyId,
         sceneIndex: file.sceneIndex,
         fileName: file.fileName,
-        path: join(storyDir, file.fileName),
+        path: join('illustrations', storyId, file.fileName),
       }))
     },
 
