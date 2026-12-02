@@ -3,6 +3,7 @@ import type { ServiceError } from '../contracts/errors'
 import type {
   Clock,
   IllustrationStore,
+  ImageClient,
   LibraryArchive,
   SecretCipher,
   SettingsStore,
@@ -45,7 +46,6 @@ import {
   readyScenes,
   runScene,
   trackTask,
-  type IllustrationClient,
   type IllustrationContext,
 } from './illustration-runner'
 import { buildPrintDocument as projectPrintDocument } from './print-document'
@@ -80,8 +80,8 @@ export interface StoryService {
 
 export interface StoryServiceDeps {
   textClient: TextClient
-  /** 20 号票的客户端可额外提供 retryDownload；core 用本地结构类型接受。 */
-  imageClient: IllustrationClient
+  /** 客户端可选提供 retryDownload；core 只按合同调用，不做回退重提。 */
+  imageClient: ImageClient
   repository: StoryRepository
   settingsStore: SettingsStore
   illustrationStore: IllustrationStore

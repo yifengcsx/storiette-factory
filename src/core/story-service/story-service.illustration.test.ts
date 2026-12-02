@@ -263,6 +263,12 @@ describe('手动重试单张插图（验收 4、6）', () => {
     )
 
     expect(harness.images.retryCalls).toHaveLength(1)
+    // retryDownload 与首次生成共用同一个场景级重试凭据。
+    expect(harness.images.retryCalls[0]?.retryKey).toBe(`${generationId}:0`)
+    expect(harness.images.calls.map((call) => call.retryKey).sort()).toEqual([
+      `${generationId}:0`,
+      `${generationId}:1`,
+    ])
     expect(harness.images.calls).toHaveLength(2)
     expect(harness.repository.inserts).toHaveLength(0)
 
@@ -271,7 +277,7 @@ describe('手动重试单张插图（验收 4、6）', () => {
     expect(terminal.type).toBe('done')
   })
 
-  it('retryDownload 失效时回退 generateOne 重新提交', async () => {
+  it('retryDownload 抛错时不回退 generateOne：场景失败且零额外提交', async () => {
     const raw = makeRawStory()
     const scene1 = deferred<ReturnType<typeof generatedImage>>()
     let scene0Calls = 0
@@ -286,8 +292,9 @@ describe('手动重试单张插图（验收 4、6）', () => {
         }
         return scene1.promise
       },
+      // 瞬时服务端错误：客户端按约定直接抛错，由用户再次手动重试。
       imageRetryResponder: () => {
-        throw serviceError(ERROR_CODES.illustrationFailed, '图片链接已失效', { status: 410 })
+        throw serviceError(ERROR_CODES.illustrationFailed, '图像服务暂时不可用', { status: 503 })
       },
     })
     const recorder = recordEvents(harness.service)
@@ -298,19 +305,21 @@ describe('手动重试单张插图（验收 4、6）', () => {
       '第一张失败',
     )
 
+    const submitsBeforeRetry = harness.images.calls.length
     await harness.service.retryIllustration({ generationId, sceneIndex: 0 })
     await waitFor(
-      () =>
-        illustrationEvents(recorder.events, generationId).some(
-          (event) => event.sceneIndex === 0 && event.status === 'ready' && event.attempt === 2,
-        ),
-      '回退重新提交后成功',
+      () => failedEventFor(illustrationEvents(recorder.events, generationId), 0, 2),
+      '第一张第二次失败',
     )
 
     expect(harness.images.retryCalls).toHaveLength(1)
-    expect(scene0Calls).toBe(2)
-    expect(harness.images.calls).toHaveLength(3)
+    expect(harness.images.retryCalls[0]?.retryKey).toBe(`${generationId}:0`)
+    // core 不得再调用 generateOne 重新提交；提交次数保持零增量。
+    expect(harness.images.calls).toHaveLength(submitsBeforeRetry)
+    expect(scene0Calls).toBe(1)
 
+    // 连续失败 2 次后可跳过，其余场景正常完成并入库。
+    await harness.service.skipIllustration({ generationId, sceneIndex: 0 })
     scene1.resolve(generatedImage())
     const terminal = await waitForTerminal(recorder, generationId)
     expect(terminal.type).toBe('done')

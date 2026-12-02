@@ -4,6 +4,7 @@ import type {
   ImageClient,
   ImageGenerationRequest,
   ImageTestRequest,
+  RetryImageDownloadRequest,
 } from '@core/contracts/ports'
 import type { ImageExtension, TestResult } from '@core/contracts/types'
 import type { Logger } from '@core/logging/logger'
@@ -35,14 +36,15 @@ export interface ImageClientOptions {
   logger?: Logger
 }
 
-export interface RetryDownloadRequest extends ImageGenerationRequest {
-  /** 上次成功任务的图片 URL；省略时使用客户端内存保留的最近一次 URL。 */
-  url?: string
-}
+/**
+ * 兼容导出：`retryDownload` 的请求形状已提升到 contracts 的
+ * `RetryImageDownloadRequest`，这里保留旧名避免调用方改 import。
+ */
+export type RetryDownloadRequest = RetryImageDownloadRequest
 
 export interface DashScopeImageClient extends ImageClient {
-  /** 手动重试：先复用上次成功 URL 重新下载，失效后再重新提交任务。 */
-  retryDownload(request: RetryDownloadRequest): Promise<GeneratedImage>
+  /** 手动重试：先复用该场景上次成功 URL 重新下载，明确失效后再重新提交任务。 */
+  retryDownload(request: RetryImageDownloadRequest): Promise<GeneratedImage>
 }
 
 const NULL_LOGGER: Logger = {
@@ -61,6 +63,11 @@ export function createImageClient(options: ImageClientOptions = {}): DashScopeIm
 
   /** 最近一次任务成功返回的签名 URL；只在内存，绝不写盘或写日志。 */
   let lastImageUrl: string | null = null
+  /**
+   * 场景级 URL：`retryKey`（`${generationId}:${sceneIndex}`）→ 该场景最近成功
+   * 任务的签名 URL。并行 2–4 张时各场景互不覆盖；同样只在内存，绝不写盘或写日志。
+   */
+  const keyedImageUrls = new Map<string, string>()
 
   const submitTask = async (
     prompt: string,
@@ -163,7 +170,7 @@ export function createImageClient(options: ImageClientOptions = {}): DashScopeIm
     taskId: string,
     apiKey: string,
     signal: AbortSignal | undefined,
-    rememberUrl = true,
+    remember: { enabled: boolean; retryKey?: string },
   ): Promise<string> => {
     const deadline = Date.now() + timeoutMs
     while (true) {
@@ -185,8 +192,11 @@ export function createImageClient(options: ImageClientOptions = {}): DashScopeIm
         if (typeof imageUrl !== 'string' || imageUrl.length === 0) {
           throw illustrationFailed('图像任务成功但未返回图片地址', { taskId })
         }
-        if (rememberUrl) {
+        if (remember.enabled) {
           lastImageUrl = imageUrl
+          if (remember.retryKey !== undefined) {
+            keyedImageUrls.set(remember.retryKey, imageUrl)
+          }
         }
         return imageUrl
       }
@@ -267,23 +277,30 @@ export function createImageClient(options: ImageClientOptions = {}): DashScopeIm
       STANDARD_IMAGE_SIZE,
       request.signal,
     )
-    const imageUrl = await pollTask(taskId, request.apiKey, request.signal)
+    const imageUrl = await pollTask(taskId, request.apiKey, request.signal, {
+      enabled: true,
+      retryKey: request.retryKey,
+    })
     return download(imageUrl, request.signal)
   }
 
-  const retryDownload = async (request: RetryDownloadRequest): Promise<GeneratedImage> => {
+  const retryDownload = async (request: RetryImageDownloadRequest): Promise<GeneratedImage> => {
     throwIfAborted(request.signal)
-    const cachedUrl = lastImageUrl
-    const candidate = request.url ?? cachedUrl
+    const keyedUrl =
+      request.retryKey === undefined ? null : (keyedImageUrls.get(request.retryKey) ?? null)
+    const candidate = request.url ?? keyedUrl ?? lastImageUrl
     if (candidate) {
       try {
         return await download(candidate, request.signal)
       } catch (error) {
-        // 只有签名 URL 明确失效才重新提交，其他失败交用户再次手动重试，避免重复计费。
+        // 只有签名 URL 明确失效才重新提交；transient/5xx 交用户再次手动重试，避免重复计费。
         if (isCancelled(error) || !isExpiredUrlError(error)) {
           throw error
         }
-        if (cachedUrl !== null && candidate === cachedUrl) {
+        if (request.retryKey !== undefined && keyedUrl !== null && candidate === keyedUrl) {
+          keyedImageUrls.delete(request.retryKey)
+        }
+        if (candidate === lastImageUrl) {
           lastImageUrl = null
         }
       }
@@ -303,7 +320,7 @@ export function createImageClient(options: ImageClientOptions = {}): DashScopeIm
         TEST_IMAGE_SIZE,
         request.signal,
       )
-      await pollTask(taskId, request.apiKey, request.signal, false)
+      await pollTask(taskId, request.apiKey, request.signal, { enabled: false })
       return { ok: true, latencyMs: Date.now() - startedAt }
     } catch (error) {
       return {

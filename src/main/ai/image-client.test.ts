@@ -807,6 +807,158 @@ describe('DashScope 图像客户端', () => {
     expect(Buffer.from(retried.bytes).equals(Buffer.from(newBytes))).toBe(true)
   })
 
+  it('并行场景按 retryKey 隔离 URL：重试场景 A 只下载 A 的 URL', async () => {
+    const bytesA = new Uint8Array([0xaa, 0x01, 0x02])
+    let aDone = false
+    let aAvailable = false
+    let downloadsA = 0
+    let downloadsB = 0
+    let submitCount = 0
+    const server = await stub((request, response) => {
+      if (request.method === 'POST') {
+        submitCount += 1
+        const body = JSON.parse(request.body) as {
+          input?: { messages?: Array<{ content?: Array<{ text?: string }> }> }
+        }
+        const prompt = body.input?.messages?.[0]?.content?.[0]?.text ?? ''
+        sendJson(response, 200, {
+          output: { task_id: prompt.includes('场景A') ? 'task-a' : 'task-b' },
+        })
+        return
+      }
+      if (request.path === '/api/v1/tasks/task-a') {
+        aDone = true
+        sendJson(response, 200, taskSucceeded(`http://${request.headers.host}/files/a.png`))
+        return
+      }
+      if (request.path === '/api/v1/tasks/task-b') {
+        // B 在 A 成功之后才成功，确保旧实现的全局「最近 URL」会指向 B。
+        if (!aDone) {
+          sendJson(response, 200, { output: { task_status: 'RUNNING' } })
+          return
+        }
+        sendJson(response, 200, taskSucceeded(`http://${request.headers.host}/files/b.png`))
+        return
+      }
+      if (request.path === '/files/a.png') {
+        downloadsA += 1
+        if (!aAvailable) {
+          sendJson(response, 500, { code: 'DownloadFailed' })
+          return
+        }
+        sendBytes(response, 200, 'image/png', bytesA)
+        return
+      }
+      if (request.path === '/files/b.png') {
+        downloadsB += 1
+        sendJson(response, 502, { code: 'DownloadFailed' })
+        return
+      }
+      sendJson(response, 404, { code: 'NotFound' })
+    })
+
+    const client = createImageClient({ baseUrl: `${server.baseUrl}/api/v1`, sleep: async () => {} })
+    const settled = await Promise.allSettled([
+      client.generateOne({ prompt: '场景A', apiKey: API_KEY, retryKey: 'gen-1:0' }),
+      client.generateOne({ prompt: '场景B', apiKey: API_KEY, retryKey: 'gen-1:1' }),
+    ])
+    expect(settled.map((result) => result.status)).toEqual(['rejected', 'rejected'])
+    expect(submitCount).toBe(2)
+    expect(downloadsA).toBe(2)
+    expect(downloadsB).toBe(2)
+
+    aAvailable = true
+    const retried = await client.retryDownload({
+      prompt: '场景A',
+      apiKey: API_KEY,
+      retryKey: 'gen-1:0',
+    })
+
+    expect(Buffer.from(retried.bytes).equals(Buffer.from(bytesA))).toBe(true)
+    expect(downloadsA).toBe(3)
+    expect(downloadsB).toBe(2)
+    expect(submitCount).toBe(2)
+  })
+
+  it('retryKey 的下载遇瞬时 5xx：手动重试抛错且不增加提交次数', async () => {
+    let downloads = 0
+    const server = await stub((request, response) => {
+      if (request.method === 'POST') {
+        sendJson(response, 200, { output: { task_id: 'task-key-transient' } })
+        return
+      }
+      if (request.path === '/api/v1/tasks/task-key-transient') {
+        sendJson(response, 200, taskSucceeded(`http://${request.headers.host}/files/transient.png`))
+        return
+      }
+      if (request.path === '/files/transient.png') {
+        downloads += 1
+        sendJson(response, 503, { code: 'ServiceUnavailable' })
+        return
+      }
+      sendJson(response, 404, { code: 'NotFound' })
+    })
+
+    const client = createImageClient({ baseUrl: `${server.baseUrl}/api/v1`, sleep: async () => {} })
+    await expect(
+      client.generateOne({ prompt: '一片云', apiKey: API_KEY, retryKey: 'gen-2:3' }),
+    ).rejects.toMatchObject({ code: 'E_ILLUSTRATION_FAILED' })
+    await expect(
+      client.retryDownload({ prompt: '一片云', apiKey: API_KEY, retryKey: 'gen-2:3' }),
+    ).rejects.toMatchObject({ code: 'E_ILLUSTRATION_FAILED' })
+
+    expect(downloads).toBe(4)
+    expect(server.requests.filter((request) => request.method === 'POST')).toHaveLength(1)
+  })
+
+  it('retryKey 的 URL 明确失效（403）时客户端重提一次并记录新 URL', async () => {
+    const newBytes = new Uint8Array([9, 8, 7])
+    let submitCount = 0
+    let expiredDownloads = 0
+    const server = await stub((request, response) => {
+      if (request.method === 'POST') {
+        submitCount += 1
+        sendJson(response, 200, {
+          output: { task_id: submitCount === 1 ? 'task-key-old' : 'task-key-new' },
+        })
+        return
+      }
+      if (request.path === '/api/v1/tasks/task-key-old') {
+        sendJson(response, 200, taskSucceeded(`http://${request.headers.host}/files/old.png`))
+        return
+      }
+      if (request.path === '/api/v1/tasks/task-key-new') {
+        sendJson(response, 200, taskSucceeded(`http://${request.headers.host}/files/new.png`))
+        return
+      }
+      if (request.path === '/files/old.png') {
+        expiredDownloads += 1
+        if (expiredDownloads === 1) {
+          sendBytes(response, 200, 'image/png', PNG_BYTES)
+          return
+        }
+        sendJson(response, 403, { code: 'AccessDenied' })
+        return
+      }
+      if (request.path === '/files/new.png') {
+        sendBytes(response, 200, 'image/png', newBytes)
+        return
+      }
+      sendJson(response, 404, { code: 'NotFound' })
+    })
+
+    const client = createImageClient({ baseUrl: `${server.baseUrl}/api/v1`, sleep: async () => {} })
+    await client.generateOne({ prompt: '一片云', apiKey: API_KEY, retryKey: 'gen-3:1' })
+    const retried = await client.retryDownload({
+      prompt: '一片云',
+      apiKey: API_KEY,
+      retryKey: 'gen-3:1',
+    })
+
+    expect(submitCount).toBe(2)
+    expect(Buffer.from(retried.bytes).equals(Buffer.from(newBytes))).toBe(true)
+  })
+
   it('外部取消发生在提交期间时中止请求且不重发', async () => {
     const controller = new AbortController()
     const server = await stub((_request, _response) => {
