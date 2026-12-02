@@ -11,7 +11,7 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "npm run rebuild:node && vitest run",
-    "test:e2e": "node -e \"console.log('E2E 由 31 号票接入')\"",
+    "test:e2e": "npm run build && playwright test",
     "smoke:assembly": "npm run build && node scripts/assembly-smoke/run.mjs",
     "smoke:library": "npm run build && node scripts/library-smoke/run.mjs",
     "smoke:studio": "npm run build && node scripts/studio-smoke/run.mjs",
@@ -31,6 +31,7 @@
   },
   "devDependencies": {
     "@electron/rebuild": "4.2.1",
+    "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^24.19.4",
