@@ -21,6 +21,10 @@
 
 CI 顺序：`npm ci` → `npm test`（Node ABI）→ `npm run test:e2e`（Electron ABI，31 号票接入）。手动切换后请重新跑对应入口，不要跳过重建。
 
+## E2E（Playwright-Electron）
+
+`npm run test:e2e` 先 `npm run build`（含 Electron ABI 重建），再用 Playwright 启动构建产物 `out/`。每个用例使用独立的临时 userData，文本与图像接口由本地 stub 服务模拟（`STORIETTE_IMAGE_BASE_URL` 等测试钩子只在 `STORIETTE_E2E=1` 时生效），自动化不访问真实 AI。失败时临时目录保留并打印路径，trace/截图写入 `tmp/e2e-artifacts`；`npm test` 里的 `tests/**/*.test.ts` 用真实 `validateStory` 校验故事夹具。
+
 `better-sqlite3` 13.2.0 通过平台 prebuild（Node-API）加载；实测 Node 24（ABI 137）与 Electron 45.5.0（ABI 150）都能直接打开 `:memory:`。脚本仍保留，以兼容将来改回 node-gyp 编译或升级依赖。
 
 ## 手动验证 Electron ABI
