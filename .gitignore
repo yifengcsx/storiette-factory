@@ -37,3 +37,5 @@ venv/
 # Temp / runtime cache
 tmp/
 .cache/
+# Qoder agent worktrees
+.qoder/
