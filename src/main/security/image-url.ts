@@ -31,6 +31,13 @@ function decodeSegment(raw: string): string | null {
   }
 }
 
+/**
+ * 解析并校验 `<illustrationsRoot>/<storyId>/<fileName>`（spec §5.3）。
+ *
+ * 纯函数、不碰文件系统、不 import electron。host 在 standard scheme 下会被
+ * 规范化为小写，因此 storyId 必须生成小写形态（UUID 默认满足）；其余字符
+ * 沿用 `[A-Za-z0-9._-]`，与 18 号 `IllustrationStore` 同口径。
+ */
 export function resolveIllustrationRequest(
   illustrationsRoot: string,
   requestUrl: string,
