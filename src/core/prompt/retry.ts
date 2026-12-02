@@ -1,16 +1,13 @@
 /**
  * 失败重试的诊断渲染（06 §3.5、§4.3；spec §4.4）。
  *
- * `ValidationIssue` 是 14 号票诊断结构的最小形状：`code` 为稳定英文规则常量，
- * `path` 为可读位置，`message` 为中文说明；字段更丰富的诊断可直接传入。
- * 本文件只做文本渲染，不判定规则、不读取密钥或请求体。
+ * 诊断类型复用 14 号票的 `validation/types`：`code` 为稳定英文规则常量，
+ * `path` 为可读位置，`message` 为中文说明。本文件只做文本渲染，不判定规则、
+ * 不读取密钥或请求体。为兼容 13 号票的最小诊断，`code` 与 `path` 可选。
  */
-export interface ValidationIssue {
-  readonly code?: string
-  readonly path?: string
-  readonly message: string
-  readonly detail?: string | number
-}
+import type { ValidationIssue } from '../validation/types'
+
+export type { ValidationIssue }
 
 export interface RenderRetryBlockInput {
   readonly diagnosis: readonly ValidationIssue[]
