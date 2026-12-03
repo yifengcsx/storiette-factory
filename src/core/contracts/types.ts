@@ -10,6 +10,9 @@ export type GenerationMode = 'surprise' | 'inspiration'
 export type GenerationPhase = 'generating' | 'validating' | 'rewriting' | 'illustrating'
 export type IllustrationStatus = 'pending' | 'generating' | 'ready' | 'failed' | 'skipped'
 export type FailureStage = 'text' | 'validation' | 'illustration'
+/** 生成失败的结构化归类（spec §5）：失败屏据此显示中文标签，不再一律「网络错误」。 */
+export type FailureReason =
+  'timeout' | 'network' | 'auth' | 'rate_limit' | 'validation' | 'illustration' | 'internal'
 export type ReaderFontSize = 's' | 'm' | 'l'
 export type ImageModel = 'wan2.7-image'
 export type ImageExtension = 'png' | 'jpg' | 'webp'
@@ -104,6 +107,10 @@ export type GenerationEvent =
       type: 'failed'
       generationId: string
       stage: FailureStage
+      /** 从错误码/状态/细节统一映射的结构化原因（spec §5）。 */
+      reason: FailureReason
+      /** 从本次运行起点（生成或重试开始）到失败时刻的毫秒数。 */
+      elapsedMs: number
       error: ServiceError
       canRetry: true
     }

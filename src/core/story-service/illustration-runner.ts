@@ -88,6 +88,7 @@ export async function runScene(
   scene.attempt += 1
   scene.status = 'generating'
   scene.message = undefined
+  scene.error = undefined
   emitIllustration(events, session.id, scene)
 
   const startedAt = Date.now()
@@ -119,7 +120,8 @@ export async function runScene(
     }
     scene.temp = undefined
     scene.status = 'failed'
-    scene.message = toServiceError(error).message
+    scene.error = toServiceError(error)
+    scene.message = scene.error.message
     emitIllustration(events, session.id, scene)
     logger.warn('story.illustration.failed', {
       generationId: session.id,
