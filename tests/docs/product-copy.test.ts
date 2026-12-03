@@ -30,8 +30,7 @@ describe('v1.1 产品能力清单', () => {
     for (const band of ['6–7 岁', '8–9 岁', '10–12 岁', '8–10 岁']) {
       expect(readme).toContain(band)
     }
-    expect(readme).toContain('只读')
-    expect(readme).toContain('旧')
+    expect(readme).toContain('只读旧值')
   })
 
   it('说明随机惊喜方向：最多 3 个、主标签来自所选、其余作软提示', () => {
@@ -45,8 +44,7 @@ describe('v1.1 产品能力清单', () => {
     expect(readme).toContain('不限')
     expect(readme).toContain('人类')
     expect(readme).toContain('动物')
-    expect(readme).toContain('24')
-    expect(readme).toContain('16')
+    expect(readme).toContain('24 个动物 + 16 个人类')
   })
 
   it('说明书架删除：二次确认、硬删、插图一并删除、备份恢复语义', () => {
