@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
@@ -238,7 +238,7 @@ describe('迁移 v2：preferred_tags_json（spec §4）', () => {
     db.close()
   })
 
-  it('全新库直接建到 v2，不做备份', () => {
+  it('全新库一次建到 v2，不产生任何备份（含链中 v1→v2）', () => {
     const dir = makeTempDir()
     const filePath = join(dir, 'library.db')
     const db = openDatabase(filePath)
@@ -246,7 +246,8 @@ describe('迁移 v2：preferred_tags_json（spec §4）', () => {
     runMigrations(db)
 
     expect(userVersion(db)).toBe(2)
-    expect(existsSync(`${filePath}.bak-v0`)).toBe(false)
+    const backups = readdirSync(dir).filter((name) => name.startsWith('library.db.bak-'))
+    expect(backups).toEqual([])
     db.close()
   })
 })
