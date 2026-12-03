@@ -59,6 +59,13 @@ export const MIGRATIONS: readonly Migration[] = [
       db.exec(V1_SCHEMA_SQL)
     },
   },
+  {
+    // spec §4：随机惊喜主题方向；旧行 NULL（只读旧值），新故事按需写入。
+    version: 2,
+    up: (db) => {
+      db.exec('ALTER TABLE stories ADD COLUMN preferred_tags_json TEXT')
+    },
+  },
 ]
 
 /**
