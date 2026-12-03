@@ -6,7 +6,7 @@ Source: [v1.1 spec](../spec.md)
 
 **Blocked by:** 12 生成失败诊断与等待体验（共用失败原因枚举与日志字段）
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 文本默认超时为 180 秒；超时不自动重试，错误消息为「等待超时」；失败后由用户在失败屏手动重试。
 - [ ] 429 在文本客户端内自动退避 1 秒重试一次；第二次仍 429 或非 429 错误都不再自动重试；取消信号在退避期间生效。
@@ -17,3 +17,11 @@ Source: [v1.1 spec](../spec.md)
 - [ ] 日志补齐：`story.failed` 记 stage/reason/elapsedMs；`story.illustration.failed` 记 reason/code/message（脱敏）；`ai.text.failed` 记 reason/status/durationMs；不含 key、URL、提示词。
 - [ ] 测试：180s 默认常量、429 单次重试（注入 sleep，不真实等待）、超时/5xx/401/403 不重试、失败日志字段、测试连接 30s 装配；E2E 不发起真实 AI。
 - [ ] 900 字真实压测不在本票自动执行，由人工验收票 21 承接；本票只保证代码与自动化测试就绪。
+
+## Comments
+
+- Date: 2026-12-04
+- Merge: `fe938e2`（集成分支 `v1.1-integration`）
+- 交付：文本超时 180s、429 注入式 1s 退避单次重试（退避期间可取消）、其他错误不重试、JSON/校验保持最多两次、故事 180s/测试连接 30s 双实例、`ai.text.failed` reason/status/durationMs、`story.illustration.failed` reason/code/message 脱敏、设置页「只验证连接」文案。
+- 验证：429 单次重试（注入 sleep）/超时单请求/5xx/401/403 不重试、日志字段、装配常量单测；path-09 E2E；集成分支最终 1025 单测 + 40 E2E 全绿。
+- 偏差：900 字真实压测按票面留给 21 号人工验收，未执行。

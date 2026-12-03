@@ -6,7 +6,7 @@ Source: [v1.1 spec](../spec.md)
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 书架卡片有独立删除按钮：hover/focus 显现、键盘可达、不与打开卡片的主按钮嵌套；点击只弹确认，不打开故事。
 - [ ] 确认框复用现有创作台确认框的视觉与可访问性（抽出共享组件）：标题「删除《标题》？」、正文「删除后不可恢复，插图会一并删除。」、显示日期与字数、默认焦点在「取消」、Esc/遮罩取消、确认按钮警示色、请求中禁用并显示「正在删除…」；不要求输入书名。
@@ -16,3 +16,11 @@ Source: [v1.1 spec](../spec.md)
 - [ ] 阅读器、打印、创作台不提供删除入口；删除不影响正在进行的生成会话。
 - [ ] 删除后导出包不含该篇；导入仍含该篇的旧备份包会恢复它（备份恢复语义，不引入墓碑）；新增 ADR-0003 记录该语义。
 - [ ] 测试覆盖：仓储删除＋级联、服务先删库后清文件与失败语义、IPC validator/handler/preload、删除确认/取消/成功/空态 E2E、旧包导入恢复。
+
+## Comments
+
+- Date: 2026-12-04
+- Merge: `a0f835d`（集成分支 `v1.1-integration`）
+- 交付：第 16 个 IPC 通道 `story:delete`、仓储级联删除与 `E_NOT_FOUND`、`StoryService.deleteStory`（先删库后 `deleteFinal`，清理失败只记日志）、共享 ConfirmDialog、书架删除入口与空态/焦点、ADR-0003。
+- 验证：仓储/服务/IPC 契约单测；删除确认/取消/成功/失败/两种空态/旧包恢复 E2E（path-10 4/4）；集成分支最终 1025 单测 + 40 E2E 全绿。
+- 偏差：无。
