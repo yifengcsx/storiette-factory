@@ -11,7 +11,7 @@ import { isSafePathSegment, normalizeArchiveEntryName } from './path-safety'
 
 export const MANIFEST_FORMAT_VERSION = 1
 export const MANIFEST_APP = 'storiette-factory'
-export const APP_VERSION = '0.1.0'
+export const APP_VERSION = '1.0.0'
 
 export interface ManifestIllustration {
   scene_index: number

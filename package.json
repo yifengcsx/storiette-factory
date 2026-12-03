@@ -1,6 +1,6 @@
 {
   "name": "storiette-factory",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "面向 6–10 岁儿童的本地优先故事创作桌面应用",
   "productName": "小故事工坊",
   "private": true,
