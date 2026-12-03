@@ -90,9 +90,7 @@ describe('parseManifest（spec §2.6 清单级校验）', () => {
 
 describe('preferred_tags（spec §4 方向字段）', () => {
   it('存在时必须是字符串数组，映射为 StoryRecord.preferredTags', () => {
-    const result = parseManifestStory(
-      manifestStory({ preferred_tags: ['勇气', '未来的方向'] }),
-    )
+    const result = parseManifestStory(manifestStory({ preferred_tags: ['勇气', '未来的方向'] }))
 
     expect(result.ok).toBe(true)
     if (result.ok) {

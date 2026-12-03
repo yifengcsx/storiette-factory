@@ -81,9 +81,7 @@ function expectShare(
 
 describe('种子结构与随机源契约', () => {
   it('rng 恒为 0 时取首个标签与各池首项', () => {
-    expect(
-      sampleSeed({ ageBand: '6-7', recentMainTags: [], rng: fixedRng(0) }),
-    ).toStrictEqual({
+    expect(sampleSeed({ ageBand: '6-7', recentMainTags: [], rng: fixedRng(0) })).toStrictEqual({
       main_tag: '勇气',
       character: '小松鼠',
       scene: '春日森林',
@@ -92,9 +90,7 @@ describe('种子结构与随机源契约', () => {
   })
 
   it('rng 返回 1 时 clamp 到末项，不产生 undefined', () => {
-    expect(
-      sampleSeed({ ageBand: '6-7', recentMainTags: [], rng: fixedRng(1) }),
-    ).toStrictEqual({
+    expect(sampleSeed({ ageBand: '6-7', recentMainTags: [], rng: fixedRng(1) })).toStrictEqual({
       main_tag: '身份与归属',
       character: '小女孩',
       scene: '山谷',
@@ -422,14 +418,14 @@ describe('RNG 消费顺序', () => {
   })
 
   it('8–9 的 rng=0.99 落在社群簇且末尾标签跳过排除项', () => {
-    expect(
-      sampleSeed({ ageBand: '8-9', recentMainTags: [], rng: fixedRng(0.99) }).main_tag,
-    ).toBe('合作')
+    expect(sampleSeed({ ageBand: '8-9', recentMainTags: [], rng: fixedRng(0.99) }).main_tag).toBe(
+      '合作',
+    )
   })
 
   it('10–12 的 rng=0.99 落在社群簇末尾标签', () => {
-    expect(
-      sampleSeed({ ageBand: '10-12', recentMainTags: [], rng: fixedRng(0.99) }).main_tag,
-    ).toBe('身份与归属')
+    expect(sampleSeed({ ageBand: '10-12', recentMainTags: [], rng: fixedRng(0.99) }).main_tag).toBe(
+      '身份与归属',
+    )
   })
 })

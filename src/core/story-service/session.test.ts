@@ -44,8 +44,7 @@ describe('normalizeGenerateInput 主题方向', () => {
 
   it('空数组视为无方向，返回 null', () => {
     expect(
-      normalizeGenerateInput({ ageBand: '6-7', mode: 'surprise', preferredTags: [] })
-        .preferredTags,
+      normalizeGenerateInput({ ageBand: '6-7', mode: 'surprise', preferredTags: [] }).preferredTags,
     ).toBeNull()
     expect(normalizeGenerateInput({ ageBand: '6-7', mode: 'surprise' }).preferredTags).toBeNull()
   })
@@ -101,8 +100,6 @@ describe('normalizeGenerateInput 年龄带', () => {
   })
 
   it('拒绝未知年龄带', () => {
-    expect(() => normalizeGenerateInput({ ageBand: '3-4', mode: 'surprise' })).toThrow(
-      /年龄带/u,
-    )
+    expect(() => normalizeGenerateInput({ ageBand: '3-4', mode: 'surprise' })).toThrow(/年龄带/u)
   })
 })

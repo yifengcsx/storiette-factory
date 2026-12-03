@@ -131,9 +131,7 @@ describe('随机惊喜的主题方向', () => {
   it('8–9 显式选「身份与归属」时追加转学第一天/新班级支架', () => {
     const message = render({ ageBand: '8-9', preferredTags: ['身份与归属'] })
 
-    expect(message).toContain(
-      '具体化支架（8–9·身份与归属）：只写转学第一天、新班级等具体情境。',
-    )
+    expect(message).toContain('具体化支架（8–9·身份与归属）：只写转学第一天、新班级等具体情境。')
   })
 
   it('只有 1 个所选时无其余标签，不追加倾向主题行', () => {
@@ -143,9 +141,7 @@ describe('随机惊喜的主题方向', () => {
   it('6–7 与 10–12 不加具体化支架；8–9 无偏难方向也不加', () => {
     for (const ageBand of ['6-7', '10-12'] as const) {
       const message = render({ ageBand, preferredTags: ['失去', '身份与归属'] })
-      expect(message, ageBand).toContain(
-        '倾向主题（尽量涉及，不强制）：失去、身份与归属',
-      )
+      expect(message, ageBand).toContain('倾向主题（尽量涉及，不强制）：失去、身份与归属')
       expect(message, ageBand).not.toContain('具体化支架')
     }
 

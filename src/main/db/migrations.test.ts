@@ -226,7 +226,9 @@ describe('迁移 v2：preferred_tags_json（spec §4）', () => {
     expect(userVersion(backup)).toBe(1)
     expect(
       backup
-        .prepare("SELECT COUNT(*) AS count FROM pragma_table_info('stories') WHERE name = 'preferred_tags_json'")
+        .prepare(
+          "SELECT COUNT(*) AS count FROM pragma_table_info('stories') WHERE name = 'preferred_tags_json'",
+        )
         .get(),
     ).toEqual({ count: 0 })
     expect(backup.prepare('SELECT title FROM stories WHERE id = ?').get('old-story')).toEqual({

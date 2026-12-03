@@ -68,8 +68,7 @@ export async function saveStory(
     subTags: [...params.raw.sub_tags],
     endingForm: params.raw.ending_form,
     wordCount,
-    preferredTags:
-      params.input.preferredTags === null ? null : [...params.input.preferredTags],
+    preferredTags: params.input.preferredTags === null ? null : [...params.input.preferredTags],
     textModel: params.textModel,
     imageModel: IMAGE_MODEL,
     promptVersion: PROMPT_VERSION,

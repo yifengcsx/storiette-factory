@@ -69,9 +69,7 @@ function renderBaseMessage(input: RenderUserMessageInput): string {
     lines.push(...renderDirectionSection(input.ageBand, seed.mainTag, direction))
 
     if (input.regenerate) {
-      lines.push(
-        ...renderAvoidListSection(input.avoidList, 'surprise', direction.length > 0),
-      )
+      lines.push(...renderAvoidListSection(input.avoidList, 'surprise', direction.length > 0))
       lines.push(REGENERATE_TAIL)
     } else {
       lines.push(SURPRISE_TAIL)
