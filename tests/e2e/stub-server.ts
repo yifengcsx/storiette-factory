@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readImageFixture } from './image-fixture'
 import {
+  ageBandFromUserMessage,
   buildStory,
   seedMainTagFromUserMessage,
   type StoryJson,
@@ -229,7 +230,8 @@ export async function startStubServer(options: StubOptions = {}): Promise<StubSe
     const storyRequestIndex = textRequests.filter((entry) => entry.isStoryRequest).length - 1
     const variant: StoryVariant = storyRequestIndex === 0 ? 'original' : 'regenerate'
     const mainTag = seedMainTagFromUserMessage(userMessage) ?? '勇气'
-    const story = buildStory({ mainTag, variant, sceneCount: storySceneCount })
+    const ageBand = ageBandFromUserMessage(userMessage) ?? '6-7'
+    const story = buildStory({ mainTag, variant, sceneCount: storySceneCount, ageBand })
     stories.push(story)
     respondJson(response, 200, {
       choices: [{ message: { content: JSON.stringify(story) } }],

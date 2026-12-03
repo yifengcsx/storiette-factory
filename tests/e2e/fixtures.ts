@@ -319,6 +319,25 @@ export async function getSettingsView(page: Page): Promise<SettingsViewLike> {
   }) as Promise<SettingsViewLike>
 }
 
+export interface SettingsUpdateAttempt {
+  ok: boolean
+  code?: string
+}
+
+/** 直接尝试 `settings:update`（断言非法补丁被拒绝；不关心返回视图）。 */
+export async function tryUpdateSettings(
+  page: Page,
+  patch: unknown,
+): Promise<SettingsUpdateAttempt> {
+  return page.evaluate(async (payload) => {
+    const api = (window as unknown as StorietteWindow).storiette
+    const result = await api.updateSettings(payload)
+    return result.ok
+      ? { ok: true }
+      : { ok: false, ...(result.error?.code === undefined ? {} : { code: result.error.code }) }
+  }, patch)
+}
+
 /** `<userData>/logs/main.log`（生产文件名，见 main/logging/file-logger）。 */
 export function mainLogPath(userDataDir: string): string {
   return path.join(userDataDir, 'logs', 'main.log')

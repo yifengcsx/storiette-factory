@@ -1,3 +1,6 @@
+import { THEME_TAGS } from '../../src/core/rules/tags'
+import { CHARACTER_POOL, OBJECT_POOL, SCENE_POOL } from '../../src/core/seed/pools'
+import { countCjkHan } from '../../src/core/validation/cjk-count'
 import {
   configureSettings,
   expect,
@@ -7,6 +10,12 @@ import {
   recordedSlotSnapshots,
   test,
 } from './fixtures'
+import {
+  EXPECTED_LONG_WORD_COUNT,
+  LONG_PARAGRAPHS,
+  ageBandFromUserMessage,
+  parseSeedFromUserMessage,
+} from './story-fixture'
 
 /**
  * 路径 2（spec E2E 冒烟 2）：选 6–7 → 随机惊喜 → 四阶段文案与插图槽位
@@ -86,4 +95,67 @@ test('路径 2：随机惊喜生成四阶段、插图槽位与成品预览', asy
   await page.getByTestId('open-reader').click()
   await expect(page.getByTestId('reader-view')).toBeVisible()
   await expect(page.getByRole('heading', { name: story?.title ?? '' })).toBeVisible()
+})
+
+/**
+ * v1.1 票 15：创作台只提供三个新年龄带，默认 6–7 且不跨视图记忆；
+ * 8–9 与 10–12 的用户消息携带对应标签与合法种子，10–12 用满足
+ * 500–900 CJK 字硬边界的加长夹具（不发起真实 AI）。
+ */
+test('路径 2b：8–9 与 10–12 的年龄带选择、生成输入与加长夹具', async ({ harness }) => {
+  const { page, stub } = harness
+
+  await configureSettings(page, stub)
+  await page.getByTestId('library-fab').click()
+  await expect(page.getByTestId('studio-input')).toBeVisible()
+
+  // 只提供三个新带，旧 8–10 不出现在选择器。
+  await expect(page.getByTestId('age-band')).toHaveCount(3)
+  await expect(page.getByTestId('age-band').filter({ hasText: '8–10 岁' })).toHaveCount(0)
+
+  // 切到 8–9 后离开再进入：恢复默认 6–7，不记忆上次选择。
+  await page.getByTestId('age-band').filter({ hasText: '8–9 岁' }).click()
+  await expect(page.getByTestId('age-band').filter({ hasText: '8–9 岁' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByTestId('studio-back').click()
+  await page.getByTestId('library-fab').click()
+  await expect(page.getByTestId('age-band').filter({ hasText: '6–7 岁' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+
+  // 8–9：用户消息带对应标签，种子四项均来自合法池，主标签不主动抽偏难项。
+  await page.getByTestId('age-band').filter({ hasText: '8–9 岁' }).click()
+  await page.getByTestId('surprise-create').click()
+  await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('story-title')).toBeVisible()
+
+  const firstMessage = stub.textRequests[0]?.userMessage ?? ''
+  expect(ageBandFromUserMessage(firstMessage)).toBe('8-9')
+  const seed = parseSeedFromUserMessage(firstMessage)
+  expect(seed).not.toBeNull()
+  expect(THEME_TAGS.map((tag) => tag.name)).toContain(seed?.mainTag ?? '')
+  expect(CHARACTER_POOL).toContain(seed?.character ?? '')
+  expect(SCENE_POOL).toContain(seed?.scene ?? '')
+  expect(OBJECT_POOL).toContain(seed?.object ?? '')
+  expect(['失去', '身份与归属']).not.toContain(seed?.mainTag ?? '')
+
+  // 10–12：用户消息带 10–12 标签，stub 返回 531 字加长夹具并通过硬校验。
+  await page.getByTestId('back-to-input').click()
+  await page.getByTestId('age-band').filter({ hasText: '10–12 岁' }).click()
+  await page.getByTestId('surprise-create').click()
+  await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('story-title')).toBeVisible()
+
+  const secondMessage = stub.textRequests[1]?.userMessage ?? ''
+  expect(ageBandFromUserMessage(secondMessage)).toBe('10-12')
+  const longSeed = parseSeedFromUserMessage(secondMessage)
+  expect(THEME_TAGS.map((tag) => tag.name)).toContain(longSeed?.mainTag ?? '')
+
+  const longStory = stub.stories[1]
+  expect(longStory?.paragraphs).toEqual([...LONG_PARAGRAPHS])
+  expect(countCjkHan(longStory?.paragraphs.join('') ?? '')).toBe(EXPECTED_LONG_WORD_COUNT)
+  expect(stub.textRequests).toHaveLength(2)
 })
