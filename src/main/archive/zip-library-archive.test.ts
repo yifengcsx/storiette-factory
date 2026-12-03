@@ -587,6 +587,146 @@ describe('preferred_tags 导出与导入（spec §4）', () => {
   })
 })
 
+describe('v1.0 升级回归：删除与备份恢复（ADR-0003）', () => {
+  it('删除旧 8–10 故事后导出不含该篇；导入删除前的旧包恢复它；不产生墓碑', async () => {
+    await seedTwoStories()
+    const outDir = join(root, 'out')
+    mkdirSync(outDir)
+    const backupPath = join(outDir, 'before-delete.zip')
+    await archive.exportToFile(backupPath)
+
+    // 与服务层同一顺序：先删故事行（级联插图行），再清插图目录。
+    await repository.deleteStory('story-b')
+    await illustrationStore.deleteFinal('story-b')
+    expect(existsSync(join(root, 'illustrations', 'story-b'))).toBe(false)
+
+    // 删除后导出：manifest 不含该篇，ZIP 里也没有它的插图。
+    const afterPath = join(outDir, 'after-delete.zip')
+    await archive.exportToFile(afterPath)
+    const afterEntries = await readZipEntries(afterPath)
+    expect([...afterEntries.keys()].sort()).toEqual([
+      'images/story-a/0.png',
+      'images/story-a/1.jpg',
+      'manifest.json',
+    ])
+    const afterManifest = JSON.parse(afterEntries.get('manifest.json')!.toString('utf8')) as {
+      format_version: number
+      stories: Array<Record<string, unknown>>
+    }
+    expect(afterManifest.format_version).toBe(1)
+    expect(afterManifest.stories.map((story) => story['id'])).toEqual(['story-a'])
+
+    // 备份恢复：旧包导入把已删故事原样带回，现存同 id 故事跳过不覆盖。
+    const summary = await archive.importFromFile(backupPath)
+    expect(summary).toEqual({ imported: 1, skipped: 1, failed: 0, warnings: [] })
+
+    const records = await repository.listAllForExport()
+    expect(records.map((record) => record.story.id).sort()).toEqual(['story-a', 'story-b'])
+    const restored = records.find((record) => record.story.id === 'story-b')?.story
+    expect(restored).toMatchObject({
+      ageBand: '8-10',
+      promptVersion: '1',
+      preferredTags: null,
+      title: '想飞的小猪',
+    })
+    expect(readFileSync(join(root, 'illustrations', 'story-b', '0.png'))).toEqual(PNG_BYTES)
+    expect((await repository.load('story-a')).title).toBe('雪地里的围巾')
+    expect((await repository.load('story-b')).images).toEqual([
+      { sceneIndex: 0, afterParagraph: 1, url: 'storiette-image://story-b/0.png' },
+    ])
+
+    // 无墓碑：库里仍然只有三张原始表，计数只看现存故事行。
+    const tables = db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      )
+      .all() as Array<{ name: string }>
+    expect(tables).toEqual([
+      { name: 'settings' },
+      { name: 'stories' },
+      { name: 'story_illustrations' },
+    ])
+  })
+
+  it('v1.1 新包导出后导入空库：四种年龄带、方向与 prompt_version 原样保留（不做重校验）', async () => {
+    const fixtures = [
+      { id: 'story-6-7', ageBand: '6-7', promptVersion: '2', preferredTags: null },
+      { id: 'story-8-9', ageBand: '8-9', promptVersion: '2', preferredTags: ['勇气'] },
+      {
+        id: 'story-10-12',
+        ageBand: '10-12',
+        promptVersion: '2',
+        preferredTags: ['公平', '好奇心'],
+      },
+      { id: 'story-8-10', ageBand: '8-10', promptVersion: '1', preferredTags: null },
+    ] as const
+    for (const [index, fixture] of fixtures.entries()) {
+      await seedStory(
+        makeStory({
+          id: fixture.id,
+          createdAt: `2026-12-0${index + 1}T10:00:00.000Z`,
+          ageBand: fixture.ageBand,
+          promptVersion: fixture.promptVersion,
+          preferredTags: fixture.preferredTags === null ? null : [...fixture.preferredTags],
+          title: `故事 ${fixture.id}`,
+        }),
+        [makeIllustration({ storyId: fixture.id, fileName: '0.png' })],
+      )
+    }
+    const outDir = join(root, 'out')
+    mkdirSync(outDir)
+    const exportPath = join(outDir, 'library.zip')
+    await archive.exportToFile(exportPath)
+
+    // 空库：新 root + 新内存库，走真实导入并保留导出值。
+    const importRoot = makeRoot()
+    const importDb = openDatabase(':memory:')
+    try {
+      runMigrations(importDb)
+      const importRepository = createStoryRepository(importDb)
+      const importStore = createIllustrationStore({ rootDir: importRoot })
+      const importArchive = createZipLibraryArchive({
+        rootDir: importRoot,
+        repository: importRepository,
+        illustrationStore: importStore,
+        clock,
+      })
+
+      const summary = await importArchive.importFromFile(exportPath)
+      // 13 字正文的 10–12 故事也能导入：备份恢复不按新硬边界重校验。
+      expect(summary).toEqual({ imported: 4, skipped: 0, failed: 0, warnings: [] })
+
+      const byId = new Map(
+        (await importRepository.listAllForExport()).map((record) => [record.story.id, record]),
+      )
+      for (const fixture of fixtures) {
+        const record = byId.get(fixture.id)
+        expect(record?.story).toMatchObject({
+          id: fixture.id,
+          ageBand: fixture.ageBand,
+          promptVersion: fixture.promptVersion,
+          preferredTags: fixture.preferredTags === null ? null : [...fixture.preferredTags],
+          wordCount: 13,
+        })
+        expect(record?.illustrations).toEqual([
+          {
+            storyId: fixture.id,
+            sceneIndex: 0,
+            afterParagraph: 1,
+            description: '小松鼠在雪地里发现一条围巾',
+            fileName: '0.png',
+          },
+        ])
+        expect(readFileSync(join(importRoot, 'illustrations', fixture.id, '0.png'))).toEqual(
+          PNG_BYTES,
+        )
+      }
+    } finally {
+      importDb.close()
+    }
+  })
+})
+
 describe('importFromFile（spec §2.6 导入语义）', () => {
   it('导入新故事、重算字数、保留非枚举标签；导入后 list 可见且清单文件优先于旧值', async () => {
     const zipPath = join(root, 'incoming.zip')
