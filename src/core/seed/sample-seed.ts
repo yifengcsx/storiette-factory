@@ -1,6 +1,12 @@
-import type { AgeBand } from '../contracts/types'
+import type { AgeBand, ProtagonistType } from '../contracts/types'
 import { MOTIF_CLUSTERS, THEME_TAGS, type MotifClusterName, type ThemeTagName } from '../rules/tags'
-import { CHARACTER_POOL, OBJECT_POOL, SCENE_POOL } from './pools'
+import {
+  ANIMAL_CHARACTER_POOL,
+  CHARACTER_POOL,
+  HUMAN_CHARACTER_POOL,
+  OBJECT_POOL,
+  SCENE_POOL,
+} from './pools'
 import type { Seed } from './types'
 
 /** 采样入参：随机源由调用方注入（DT10），生产用 `Math.random`。 */
@@ -14,6 +20,12 @@ export interface SampleSeedInput {
    * 年龄带权重与分带排除项都不再生效（显式选择优先，spec §2）。
    */
   preferredTags?: readonly ThemeTagName[]
+  /**
+   * 主角类型（spec §3）：`human` 只抽人类子池、`animal` 只抽动物子池、
+   * `any`（默认）抽 40 人并集。只过滤角色子池，不影响主标签/场景/物件，
+   * 也不改变 RNG 消费顺序。
+   */
+  protagonistType?: ProtagonistType
   /** [0, 1)，测试注入确定性序列。 */
   rng: () => number
 }
@@ -112,20 +124,29 @@ function pickPreferredTag(
   return pick(available.length > 0 ? available : selected, rng)
 }
 
+/** 主角类型 → 角色候选池；`any` 为 40 人并集（spec §3）。 */
+const CHARACTER_POOL_BY_TYPE: Record<ProtagonistType, readonly string[]> = {
+  any: CHARACTER_POOL,
+  human: HUMAN_CHARACTER_POOL,
+  animal: ANIMAL_CHARACTER_POOL,
+}
+
 /**
  * spec §2：角色、场景、物件各均匀抽 1 个，不额外排除最近使用项。
- * rng 按 Seed 字段顺序消费：main_tag → character → scene → object。
+ * 主角类型只决定角色的候选池；rng 按 Seed 字段顺序消费：
+ * main_tag → character → scene → object。
  */
 export function sampleSeed(input: SampleSeedInput): Seed {
-  const { ageBand, recentMainTags, preferredTags, rng } = input
+  const { ageBand, recentMainTags, preferredTags, protagonistType, rng } = input
   const direction = preferredTags ?? []
+  const characters = CHARACTER_POOL_BY_TYPE[protagonistType ?? 'any']
 
   return {
     main_tag:
       direction.length > 0
         ? pickPreferredTag(direction, recentMainTags, rng)
         : pickMainTag(ageBand, recentMainTags, rng),
-    character: pick(CHARACTER_POOL, rng),
+    character: pick(characters, rng),
     scene: pick(SCENE_POOL, rng),
     object: pick(OBJECT_POOL, rng),
   }

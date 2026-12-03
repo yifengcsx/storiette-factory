@@ -126,9 +126,9 @@ describe('换一篇与避免清单（验收 10）', () => {
       )
     }
 
-    // 重新抽种子：0.99 → 社群/身份与归属 + 小女孩 + 山谷 + 篮子。
+    // 重新抽种子：0.99 → 社群/身份与归属 + 圆圆（40 人并集末位）+ 山谷 + 篮子。
     expect(secondMessage).toContain('主标签：身份与归属')
-    expect(secondMessage).toContain('角色：小女孩')
+    expect(secondMessage).toContain('角色：圆圆')
     expect(secondMessage).toContain('场景：山谷')
     expect(secondMessage).toContain('物件：篮子')
     expect(harness.repository.recentCalls).toEqual([5, 5])

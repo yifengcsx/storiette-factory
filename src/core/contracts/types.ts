@@ -12,6 +12,8 @@ import type { ThemeTagName } from '../rules/tags'
  */
 export type AgeBand = '6-7' | '8-9' | '10-12' | '8-10'
 export type GenerationMode = 'surprise' | 'inspiration'
+/** 随机惊喜的主角类型（spec §3）：只过滤角色子池，不改变主题方向与年龄带。 */
+export type ProtagonistType = 'any' | 'human' | 'animal'
 export type GenerationPhase = 'generating' | 'validating' | 'rewriting' | 'illustrating'
 export type IllustrationStatus = 'pending' | 'generating' | 'ready' | 'failed' | 'skipped'
 export type FailureStage = 'text' | 'validation' | 'illustration'
@@ -66,6 +68,11 @@ export interface GenerateInput {
    * 仅 surprise 生效，灵感模式忽略（spec §1、§3）。
    */
   preferredTags?: ThemeTagName[]
+  /**
+   * 随机惊喜的主角类型，默认 `any`；只过滤角色子池。
+   * 仅 surprise 生效，灵感模式忽略；不落库（spec §1、§3）。
+   */
+  protagonistType?: ProtagonistType
   /** 默认 false；true 时使用换一篇模板与避免清单。 */
   regenerate?: boolean
 }

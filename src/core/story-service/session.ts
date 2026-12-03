@@ -7,6 +7,7 @@ import type {
   GenerationMode,
   GenerationPhase,
   IllustrationStatus,
+  ProtagonistType,
   StoryDigest,
 } from '../contracts/types'
 import { THEME_TAGS, type ThemeTagName } from '../rules/tags'
@@ -24,6 +25,11 @@ export interface NormalizedGenerateInput {
    * 不写入会话的灵感输入、也不落库到灵感故事（spec §1、§3）。
    */
   preferredTags: ThemeTagName[] | null
+  /**
+   * 随机惊喜的主角类型；缺省与灵感模式都为 `any`（spec §1、§3）。
+   * 只过滤角色子池，不落库；实际结果由种子角色字符串审计。
+   */
+  protagonistType: ProtagonistType
   regenerate: boolean
 }
 
@@ -106,6 +112,8 @@ const ALLOWED_TRANSITIONS: Record<SessionPhase, readonly SessionPhase[]> = {
 /** 新生成只允许三个新带；`'8-10'` 仅作旧值读取/导入/展示。 */
 const GENERATION_AGE_BANDS: readonly AgeBand[] = ['6-7', '8-9', '10-12']
 const MODES: readonly GenerationMode[] = ['surprise', 'inspiration']
+/** 主角类型三值；默认 `any`（spec §3）。 */
+const PROTAGONIST_TYPES: readonly ProtagonistType[] = ['any', 'human', 'animal']
 export const INSPIRATION_MAX_LENGTH = 100
 /** 主题方向最多选 3 个（spec §3）。 */
 export const MAX_PREFERRED_TAGS = 3
@@ -201,16 +209,29 @@ export function normalizeGenerateInput(input: unknown): NormalizedGenerateInput 
     inspiration = trimmed
   }
 
-  // 方向先校验形状（两种模式都拒绝非法值），但只有随机惊喜写入会话。
+  // 方向与主角类型先校验形状（两种模式都拒绝非法值），但只有随机惊喜写入会话。
   const preferredTags = parsePreferredTags(record['preferredTags'])
+  const protagonistType = parseProtagonistType(record['protagonistType'])
 
   return {
     ageBand: ageBand as AgeBand,
     mode: mode as GenerationMode,
     inspiration,
     preferredTags: mode === 'surprise' ? preferredTags : null,
+    protagonistType: mode === 'surprise' ? protagonistType : 'any',
     regenerate: regenerate === true,
   }
+}
+
+/** 主角类型：三值缺省 `any`；其他值抛 `E_INVALID_INPUT`（spec §1、§3）。 */
+function parseProtagonistType(value: unknown): ProtagonistType {
+  if (value === undefined) {
+    return 'any'
+  }
+  if (typeof value !== 'string' || !PROTAGONIST_TYPES.includes(value as ProtagonistType)) {
+    throw invalidInputError('主角类型只能是 any、human 或 animal')
+  }
+  return value as ProtagonistType
 }
 
 /**

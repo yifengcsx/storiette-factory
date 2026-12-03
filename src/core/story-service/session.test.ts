@@ -103,3 +103,45 @@ describe('normalizeGenerateInput 年龄带', () => {
     expect(() => normalizeGenerateInput({ ageBand: '3-4', mode: 'surprise' })).toThrow(/年龄带/u)
   })
 })
+
+describe('normalizeGenerateInput 主角类型', () => {
+  it('随机惊喜接受 any/human/animal 三值，缺省为 any', () => {
+    for (const protagonistType of ['any', 'human', 'animal'] as const) {
+      expect(
+        normalizeGenerateInput({ ageBand: '6-7', mode: 'surprise', protagonistType })
+          .protagonistType,
+      ).toBe(protagonistType)
+    }
+
+    expect(normalizeGenerateInput({ ageBand: '6-7', mode: 'surprise' }).protagonistType).toBe('any')
+  })
+
+  it('非法值 → E_INVALID_INPUT，错误消息列出三值', () => {
+    expect(() =>
+      normalizeGenerateInput({ ageBand: '6-7', mode: 'surprise', protagonistType: 'robot' }),
+    ).toThrow(/主角类型只能是 any、human 或 animal/u)
+    expect(() =>
+      normalizeGenerateInput({ ageBand: '6-7', mode: 'surprise', protagonistType: 3 }),
+    ).toThrow(/主角类型只能是 any、human 或 animal/u)
+  })
+
+  it('灵感模式忽略主角类型并归一为 any，但仍拒绝非法形状', () => {
+    expect(
+      normalizeGenerateInput({
+        ageBand: '6-7',
+        mode: 'inspiration',
+        inspiration: '一条红围巾',
+        protagonistType: 'human',
+      }).protagonistType,
+    ).toBe('any')
+
+    expect(() =>
+      normalizeGenerateInput({
+        ageBand: '6-7',
+        mode: 'inspiration',
+        inspiration: '一条红围巾',
+        protagonistType: 'dragon',
+      }),
+    ).toThrow(/主角类型只能是 any、human 或 animal/u)
+  })
+})

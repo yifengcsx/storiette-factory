@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { AgeBand } from '../contracts/types'
+import type { AgeBand, ProtagonistType } from '../contracts/types'
 import { MOTIF_CLUSTERS, THEME_TAGS, type ThemeTagName } from '../rules/tags'
-import { CHARACTER_POOL, OBJECT_POOL, SCENE_POOL } from './pools'
+import {
+  ANIMAL_CHARACTER_POOL,
+  CHARACTER_POOL,
+  HUMAN_CHARACTER_POOL,
+  OBJECT_POOL,
+  SCENE_POOL,
+} from './pools'
 import { sampleSeed } from './sample-seed'
 import type { Seed } from './types'
 
@@ -24,6 +30,7 @@ function sampleMany(
     ageBand?: AgeBand
     recentMainTags?: readonly string[]
     preferredTags?: readonly ThemeTagName[]
+    protagonistType?: ProtagonistType
     seed?: number
   } = {},
 ): Seed[] {
@@ -33,6 +40,9 @@ function sampleMany(
       ageBand: options.ageBand ?? '6-7',
       recentMainTags: options.recentMainTags ?? [],
       ...(options.preferredTags === undefined ? {} : { preferredTags: options.preferredTags }),
+      ...(options.protagonistType === undefined
+        ? {}
+        : { protagonistType: options.protagonistType }),
       rng,
     }),
   )
@@ -92,7 +102,7 @@ describe('种子结构与随机源契约', () => {
   it('rng 返回 1 时 clamp 到末项，不产生 undefined', () => {
     expect(sampleSeed({ ageBand: '6-7', recentMainTags: [], rng: fixedRng(1) })).toStrictEqual({
       main_tag: '身份与归属',
-      character: '小女孩',
+      character: '圆圆',
       scene: '山谷',
       object: '篮子',
     })
@@ -104,7 +114,7 @@ describe('种子结构与随机源契约', () => {
     expect(Object.keys(seed).sort()).toEqual(['character', 'main_tag', 'object', 'scene'])
   })
 
-  it('主标签在 25 库，角色/场景/物件分别来自 24/16/16 池', () => {
+  it('主标签在 25 库，角色/场景/物件分别来自 40/16/16 池', () => {
     const tagNames = THEME_TAGS.map((tag) => tag.name)
 
     for (const value of [0, 0.12, 0.25, 0.5, 0.75, 0.999]) {
@@ -405,7 +415,7 @@ describe('RNG 消费顺序', () => {
 
     expect(first).toStrictEqual({
       main_tag: '身份与归属',
-      character: '小女孩',
+      character: '圆圆',
       scene: '山谷',
       object: '篮子',
     })
@@ -427,5 +437,125 @@ describe('RNG 消费顺序', () => {
     expect(sampleSeed({ ageBand: '10-12', recentMainTags: [], rng: fixedRng(0.99) }).main_tag).toBe(
       '身份与归属',
     )
+  })
+})
+
+/** 按给定序列逐次返回的 rng，用来锁定「同 RNG 下不同主角类型」的字段。 */
+function sequenceRng(values: readonly number[]): () => number {
+  let index = 0
+  return () => values[index++] ?? 0
+}
+
+describe('主角类型过滤（spec §3）', () => {
+  it('human 只从人类子池抽，覆盖全部 16 名', () => {
+    const seeds = sampleMany(4_000, { ageBand: '6-7', protagonistType: 'human' })
+    const characters = new Set(seeds.map((seed) => seed.character))
+
+    expect([...characters].sort()).toEqual([...HUMAN_CHARACTER_POOL].sort())
+    for (const seed of seeds) {
+      expect(HUMAN_CHARACTER_POOL, seed.character).toContain(seed.character)
+    }
+  })
+
+  it('animal 只从动物子池抽，覆盖全部 24 名', () => {
+    const seeds = sampleMany(4_000, { ageBand: '6-7', protagonistType: 'animal' })
+    const characters = new Set(seeds.map((seed) => seed.character))
+
+    expect([...characters].sort()).toEqual([...ANIMAL_CHARACTER_POOL].sort())
+    for (const seed of seeds) {
+      expect(ANIMAL_CHARACTER_POOL, seed.character).toContain(seed.character)
+    }
+  })
+
+  it('any 从 40 人并集抽，动物与人类都会出现', () => {
+    const seeds = sampleMany(4_000, { ageBand: '6-7', protagonistType: 'any' })
+    const characters = new Set(seeds.map((seed) => seed.character))
+
+    expect([...characters].sort()).toEqual([...CHARACTER_POOL].sort())
+    expect(HUMAN_CHARACTER_POOL.some((name) => characters.has(name))).toBe(true)
+    expect(ANIMAL_CHARACTER_POOL.some((name) => characters.has(name))).toBe(true)
+  })
+
+  it('默认 any：省略 protagonistType 与显式 any 结果一致', () => {
+    const values = [0.42, 0.66, 0.5, 0.5, 0.5]
+    const omitted = sampleSeed({
+      ageBand: '8-9',
+      recentMainTags: [],
+      rng: sequenceRng(values),
+    })
+    const explicit = sampleSeed({
+      ageBand: '8-9',
+      recentMainTags: [],
+      protagonistType: 'any',
+      rng: sequenceRng(values),
+    })
+
+    expect(omitted).toStrictEqual(explicit)
+  })
+
+  it('与主题方向、年龄带、最近剔除独立：同 RNG 下只有角色随类型变化', () => {
+    // 8–9 + 显式方向：主标签 2 次 rng，角色/场景/物件各 1 次。
+    const values = [0.9, 0.5, 0.5, 0.5, 0.5]
+    const base = {
+      ageBand: '8-9' as const,
+      recentMainTags: ['机智'],
+      preferredTags: ['勇气', '好奇心'] as const,
+    }
+
+    const any = sampleSeed({
+      ...base,
+      preferredTags: [...base.preferredTags],
+      rng: sequenceRng(values),
+    })
+    const human = sampleSeed({
+      ...base,
+      preferredTags: [...base.preferredTags],
+      protagonistType: 'human',
+      rng: sequenceRng(values),
+    })
+    const animal = sampleSeed({
+      ...base,
+      preferredTags: [...base.preferredTags],
+      protagonistType: 'animal',
+      rng: sequenceRng(values),
+    })
+
+    for (const seed of [any, human, animal]) {
+      expect(seed.main_tag).toBe(any.main_tag)
+      expect(seed.scene).toBe(any.scene)
+      expect(seed.object).toBe(any.object)
+    }
+    expect(['勇气', '好奇心']).toContain(any.main_tag)
+    expect(HUMAN_CHARACTER_POOL).toContain(human.character)
+    expect(ANIMAL_CHARACTER_POOL).toContain(animal.character)
+    expect(new Set([any.character, human.character, animal.character]).size).toBe(3)
+  })
+
+  it('human 不改变 6–7 的五簇等权分布', () => {
+    const counts = countByCluster(sampleMany(10_000, { ageBand: '6-7', protagonistType: 'human' }))
+
+    for (const cluster of MOTIF_CLUSTERS) {
+      const count = counts.get(cluster.name) ?? 0
+      expect(count, cluster.name).toBeGreaterThanOrEqual(1_800)
+      expect(count, cluster.name).toBeLessThanOrEqual(2_200)
+    }
+  })
+
+  it('RNG 消费顺序不因类型变化：main_tag → character → scene → object', () => {
+    const values = [0.99, 0.99, 0.99, 0.99, 0.99]
+
+    expect(
+      sampleSeed({
+        ageBand: '6-7',
+        recentMainTags: [],
+        protagonistType: 'human',
+        rng: sequenceRng(values),
+      }),
+    ).toStrictEqual({
+      main_tag: '身份与归属',
+      character: '圆圆',
+      scene: '山谷',
+      object: '篮子',
+    })
   })
 })

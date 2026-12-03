@@ -10,6 +10,7 @@ import type {
   GenerationPhase,
   IllustrationStatus,
   PrintDocument,
+  ProtagonistType,
   StoryDetail,
   StoryImage,
   StorySummary,
@@ -44,6 +45,8 @@ import {
   phaseLabel,
   preferredTagsCountLabel,
   previewMetaText,
+  PROTAGONIST_TYPE_DEFAULT,
+  PROTAGONIST_TYPE_OPTIONS,
   recoveryBanner,
   safeServiceMessage,
   skippedSlotsNote,
@@ -87,6 +90,8 @@ type ActiveGeneration =
       inspiration: string
       /** 本次随机惊喜的主题方向；灵感模式为空数组。 */
       preferredTags: ThemeTagName[]
+      /** 本次随机惊喜的主角类型；灵感模式为默认 any。 */
+      protagonistType: ProtagonistType
     }
   | { source: 'recovered'; id: string }
 
@@ -153,6 +158,9 @@ function generationInputOf(active: ActiveGeneration): GenerateInput | null {
   if (active.preferredTags.length > 0) {
     input.preferredTags = [...active.preferredTags]
   }
+  if (active.protagonistType !== PROTAGONIST_TYPE_DEFAULT) {
+    input.protagonistType = active.protagonistType
+  }
   return input
 }
 
@@ -176,8 +184,9 @@ export function Studio(props: StudioProps) {
   const [screen, setScreen] = useState<StudioScreen>('input')
   const [ageBand, setAgeBand] = useState<AgeBand>('6-7')
   const [inspiration, setInspiration] = useState('')
-  /** 随机惊喜方向：本次创作台会话内保留（换一篇/修改灵感不丢），不跨重启。 */
+  /** 随机惊喜方向与主角类型：本次创作台会话内保留（换一篇/修改灵感不丢），不跨重启。 */
   const [preferredTags, setPreferredTags] = useState<ThemeTagName[]>([])
+  const [protagonistType, setProtagonistType] = useState<ProtagonistType>(PROTAGONIST_TYPE_DEFAULT)
   const [lastMode, setLastMode] = useState<GenerationMode | null>(null)
   const [starting, setStarting] = useState(false)
   const [phase, setPhase] = useState<GenerationPhase>('generating')
@@ -397,6 +406,7 @@ export function Studio(props: StudioProps) {
         mode: input.mode,
         inspiration: sourceInspiration,
         preferredTags: input.preferredTags ?? [],
+        protagonistType: input.protagonistType ?? PROTAGONIST_TYPE_DEFAULT,
       }
       activeRef.current = active
       setRecovery(null)
@@ -456,6 +466,9 @@ export function Studio(props: StudioProps) {
     const input: GenerateInput = { ageBand, mode: 'surprise' }
     if (preferredTags.length > 0) {
       input.preferredTags = [...preferredTags]
+    }
+    if (protagonistType !== PROTAGONIST_TYPE_DEFAULT) {
+      input.protagonistType = protagonistType
     }
     void startGeneration(input, '')
   }
@@ -815,6 +828,8 @@ export function Studio(props: StudioProps) {
             preferredTags={preferredTags}
             onTogglePreferredTag={toggleDirection}
             onClearPreferredTags={clearDirection}
+            protagonistType={protagonistType}
+            onProtagonistTypeChange={setProtagonistType}
             onCreateFromInspiration={createFromInspiration}
             onCreateSurprise={createSurprise}
             onOpenSettings={() => callbacksRef.current.onOpenSettings()}
@@ -923,6 +938,8 @@ interface InputScreenProps {
   preferredTags: readonly ThemeTagName[]
   onTogglePreferredTag(tag: ThemeTagName): void
   onClearPreferredTags(): void
+  protagonistType: ProtagonistType
+  onProtagonistTypeChange(type: ProtagonistType): void
   onCreateFromInspiration(): void
   onCreateSurprise(): void
   onOpenSettings(): void
@@ -940,7 +957,7 @@ function InputScreen(props: InputScreenProps) {
     >
       <h1 className="font-story text-xl text-ink">写一篇新故事</h1>
       <p className="mt-1 text-sm text-muted">
-        先选年龄带，再给一个灵感；留空交给随机惊喜，由模型自选题材。
+        先选年龄带，再给一个灵感；留空就走随机惊喜，由种子池挑角色、场景和物件。
       </p>
 
       {props.recovery !== null ? (
@@ -1103,6 +1120,38 @@ function InputScreen(props: InputScreenProps) {
           </button>
         ) : null}
       </details>
+
+      <fieldset className="mt-3 rounded-xl border border-line bg-paper px-4 py-3">
+        <legend className="text-xs font-medium text-muted">随机惊喜的主角</legend>
+        <div
+          role="group"
+          aria-label="主角类型"
+          className="mt-2 inline-flex rounded-full border border-line bg-paper p-1"
+        >
+          {PROTAGONIST_TYPE_OPTIONS.map((option) => {
+            const selected = props.protagonistType === option.value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                data-testid="protagonist-type"
+                data-type={option.value}
+                aria-pressed={selected}
+                disabled={props.starting}
+                onClick={() => props.onProtagonistTypeChange(option.value)}
+                className={`rounded-full px-4 py-1.5 text-sm transition-colors disabled:cursor-not-allowed ${
+                  selected ? 'bg-ink text-white' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {option.label}
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-2 text-[11px] leading-5 text-muted">
+          默认不限。人类只从 16 个人类角色里抽，动物只从 24 个动物角色里抽；只影响随机惊喜。
+        </p>
+      </fieldset>
 
       <div className="mt-5 flex flex-wrap gap-3">
         <button
@@ -1564,7 +1613,7 @@ function PreviewScreen(props: PreviewScreenProps) {
               </button>
             </div>
             <p className="mt-3 text-[11px] leading-5 text-muted">
-              换一篇会保留这篇故事，并沿用相同的年龄带、模式与主题方向（若有）。
+              换一篇会保留这篇故事，并沿用相同的年龄带、模式、主题方向与主角类型（若有）。
             </p>
             {props.printNotice !== null ? (
               <p role="status" className="mt-3 text-xs text-muted">

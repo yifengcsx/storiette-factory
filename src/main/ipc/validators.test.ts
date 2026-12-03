@@ -194,6 +194,76 @@ describe('story:generate 入参校验', () => {
   })
 })
 
+describe('story:generate 主角类型校验（v1.1 票 17）', () => {
+  it('随机惊喜接受 any/human/animal 并透传', () => {
+    for (const protagonistType of ['any', 'human', 'animal'] as const) {
+      expect(
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          protagonistType,
+        }),
+      ).toEqual({ ageBand: '6-7', mode: 'surprise', regenerate: false, protagonistType })
+    }
+  })
+
+  it('缺省不携带 protagonistType（服务端默认 any）', () => {
+    expect(validateInvokePayload('story:generate', { ageBand: '6-7', mode: 'surprise' })).toEqual({
+      ageBand: '6-7',
+      mode: 'surprise',
+      regenerate: false,
+    })
+  })
+
+  it('拒绝非法主角类型，错误列出三值', () => {
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          protagonistType: 'robot',
+        }),
+      /主角类型只能是 any、human 或 animal/,
+    )
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          protagonistType: 3,
+        }),
+      /主角类型只能是 any、human 或 animal/,
+    )
+  })
+
+  it('灵感模式忽略合法主角类型，但仍拒绝非法值', () => {
+    expect(
+      validateInvokePayload('story:generate', {
+        ageBand: '6-7',
+        mode: 'inspiration',
+        inspiration: '一条红围巾',
+        protagonistType: 'human',
+      }),
+    ).toEqual({
+      ageBand: '6-7',
+      mode: 'inspiration',
+      inspiration: '一条红围巾',
+      regenerate: false,
+    })
+
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'inspiration',
+          inspiration: '一条红围巾',
+          protagonistType: 'dragon',
+        }),
+      /主角类型只能是 any、human 或 animal/,
+    )
+  })
+})
+
 describe('书库读取入参校验', () => {
   it('story:list 接受空查询与 tag 筛选', () => {
     expect(validateInvokePayload('story:list', undefined)).toEqual({})
