@@ -128,6 +128,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       const seed =
         normalized.mode === 'surprise'
           ? sampleSeed({
+              ageBand: normalized.ageBand,
               recentMainTags: recent.map((entry) => entry.mainTag),
               rng: random,
             })

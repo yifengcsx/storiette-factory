@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { ERROR_CODES, serviceError } from '../contracts/errors'
-import { createHarness, deferred, recordEvents, waitFor, waitForTerminal } from './test-support'
+import {
+  createHarness,
+  deferred,
+  makeSurpriseStory,
+  rawStoryJson,
+  recordEvents,
+  waitFor,
+  waitForTerminal,
+} from './test-support'
 
 const VALID_INSPIRATION_INPUT = {
   ageBand: '6-7' as const,
@@ -70,6 +78,23 @@ describe('generate 入参校验（spec §3.1）', () => {
     await waitFor(() => harness.text.calls.length === 1, '文本调用开始')
     expect(generationId).toMatch(/[0-9a-f-]{36}/u)
     expect(harness.text.calls[0]?.messages[1]?.content).toContain('灵感（原文）：一条红围巾')
+  })
+
+  it('随机惊喜按年龄带加权采样，用户消息带对应年龄带标签', async () => {
+    const harness = createHarness({
+      random: () => 0.5,
+      textResponses: [rawStoryJson(makeSurpriseStory({}, '感恩'))],
+    })
+    const recorder = recordEvents(harness.service)
+
+    const { generationId } = await harness.service.generate({ ageBand: '8-9', mode: 'surprise' })
+    const terminal = await waitForTerminal(recorder, generationId)
+
+    expect(terminal.type).toBe('done')
+    const message = harness.text.calls[0]?.messages[1]?.content ?? ''
+    expect(message).toContain('年龄带：8–9 岁')
+    // 8–9 权重下 rng=0.5 落在「爱」簇，簇内 rng=0.5 取「感恩」。
+    expect(message).toContain('主标签：感恩')
   })
 })
 

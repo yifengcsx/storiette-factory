@@ -3,6 +3,8 @@ import { formatLocalDateFromIso } from '@core/contracts/dates'
 
 const AGE_BAND_LABELS: Record<AgeBand, string> = {
   '6-7': '6–7 岁',
+  '8-9': '8–9 岁',
+  '10-12': '10–12 岁',
   '8-10': '8–10 岁',
 }
 

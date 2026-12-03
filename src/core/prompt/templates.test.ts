@@ -85,8 +85,17 @@ describe('随机惊喜模板', () => {
     expect(render()).toBe(SURPRISE_MESSAGE)
   })
 
-  it('6–7 与 8–10 两档年龄带标签分别渲染', () => {
-    expect(render({ ageBand: '8-10' })).toContain('年龄带：8–10 岁')
+  it('四种年龄带标签分别渲染，旧 8–10 仍可显示', () => {
+    const labels = {
+      '6-7': '6–7 岁',
+      '8-9': '8–9 岁',
+      '10-12': '10–12 岁',
+      '8-10': '8–10 岁',
+    } as const
+
+    for (const [ageBand, label] of Object.entries(labels)) {
+      expect(render({ ageBand: ageBand as keyof typeof labels })).toContain(`年龄带：${label}`)
+    }
   })
 
   it('缺少种子时抛 RangeError，而不是渲染 undefined', () => {

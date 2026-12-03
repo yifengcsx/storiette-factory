@@ -21,10 +21,19 @@ export function phaseLabel(phase: GenerationPhase): string {
 /** spec §7.3：灵感 trim 后 ≤100 字；字数按 Unicode 码点计，与长度软提示口径一致。 */
 export const INSPIRATION_MAX_CHARS = 100
 
+/** 新生成只提供三个新年龄带；旧 8–10 只在阅读/打印/导入中显示。 */
 export const AGE_BAND_OPTIONS: readonly { value: AgeBand; label: string }[] = [
   { value: '6-7', label: '6–7 岁' },
-  { value: '8-10', label: '8–10 岁' },
+  { value: '8-9', label: '8–9 岁' },
+  { value: '10-12', label: '10–12 岁' },
 ]
+
+const AGE_BAND_LABELS: Record<AgeBand, string> = {
+  '6-7': '6–7 岁',
+  '8-9': '8–9 岁',
+  '10-12': '10–12 岁',
+  '8-10': '8–10 岁',
+}
 
 export const SLOT_STATUS_LABELS: Record<IllustrationStatus, string> = {
   pending: '排队中',
@@ -164,7 +173,7 @@ export function safeServiceMessage(message: string | undefined): string {
 }
 
 export function ageBandLabel(band: AgeBand): string {
-  return band === '6-7' ? '6–7 岁' : '8–10 岁'
+  return AGE_BAND_LABELS[band]
 }
 
 /** 成品预览元信息：年龄带 · 主辅标签 · 字数 · 本机日期（spec §7.3）。 */
