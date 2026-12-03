@@ -24,7 +24,6 @@ const SETTINGS_VIEW: SettingsView = {
   text: { baseUrl: '', model: '', key: { configured: false, hint: '' } },
   image: { model: 'wan2.7-image', key: { configured: false, hint: '' } },
   reader: { fontSize: 'm', nightMode: false, pinyinVisible: true },
-  studio: { lastAgeBand: '6-7' },
   secretStorage: 'available',
 }
 

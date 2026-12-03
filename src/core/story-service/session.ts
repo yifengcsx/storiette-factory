@@ -97,7 +97,8 @@ const ALLOWED_TRANSITIONS: Record<SessionPhase, readonly SessionPhase[]> = {
   cancelled: [],
 }
 
-const AGE_BANDS: readonly AgeBand[] = ['6-7', '8-10']
+/** 新生成只允许三个新带；`'8-10'` 仅作旧值读取/导入/展示。 */
+const GENERATION_AGE_BANDS: readonly AgeBand[] = ['6-7', '8-9', '10-12']
 const MODES: readonly GenerationMode[] = ['surprise', 'inspiration']
 export const INSPIRATION_MAX_LENGTH = 100
 
@@ -160,8 +161,8 @@ export function normalizeGenerateInput(input: unknown): NormalizedGenerateInput 
 
   const record = input as Record<string, unknown>
   const ageBand = record['ageBand']
-  if (typeof ageBand !== 'string' || !AGE_BANDS.includes(ageBand as AgeBand)) {
-    throw invalidInputError('年龄带只能是 6-7 或 8-10')
+  if (typeof ageBand !== 'string' || !GENERATION_AGE_BANDS.includes(ageBand as AgeBand)) {
+    throw invalidInputError('年龄带只能是 6-7、8-9 或 10-12')
   }
 
   const mode = record['mode']

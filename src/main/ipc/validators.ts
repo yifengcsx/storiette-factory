@@ -28,7 +28,8 @@ import type {
 
 export const INSPIRATION_MAX_LENGTH = 100
 
-const AGE_BANDS: readonly AgeBand[] = ['6-7', '8-10']
+/** 新生成只允许三个新带；`'8-10'` 仅作旧值读取/导入/展示。 */
+const GENERATION_AGE_BANDS: readonly AgeBand[] = ['6-7', '8-9', '10-12']
 const MODES: readonly GenerationMode[] = ['surprise', 'inspiration']
 const PRINT_MODES: readonly PrintMode[] = ['system', 'pdf']
 const FONT_SIZES: readonly ReaderFontSize[] = ['s', 'm', 'l']
@@ -64,7 +65,7 @@ function assertKnownKeys(
 }
 
 function isAgeBand(value: unknown): value is AgeBand {
-  return typeof value === 'string' && (AGE_BANDS as readonly string[]).includes(value)
+  return typeof value === 'string' && (GENERATION_AGE_BANDS as readonly string[]).includes(value)
 }
 
 function isMode(value: unknown): value is GenerationMode {
@@ -78,7 +79,7 @@ function validateGenerate(payload: unknown): GenerateInput {
 
   const ageBand = record['ageBand']
   if (!isAgeBand(ageBand)) {
-    throw invalidInput('年龄带只能是 6-7 或 8-10')
+    throw invalidInput('年龄带只能是 6-7、8-9 或 10-12')
   }
   const mode = record['mode']
   if (!isMode(mode)) {
@@ -210,7 +211,7 @@ function validatePrintRun(payload: unknown): PrintRunInput {
 /** `settings:update`：已知键、类型、枚举与密钥 string|null；未知键拒绝。 */
 function validateSettingsPatch(payload: unknown): SettingsPatch {
   const root = asRecord(payload, '设置补丁')
-  assertKnownKeys(root, ['text', 'image', 'reader', 'studio'], '设置补丁')
+  assertKnownKeys(root, ['text', 'image', 'reader'], '设置补丁')
   const patch: SettingsPatch = {}
 
   if (root['text'] !== undefined) {
@@ -253,19 +254,6 @@ function validateSettingsPatch(payload: unknown): SettingsPatch {
     }
     if (reader['pinyinVisible'] !== undefined) {
       patch.reader.pinyinVisible = requireBoolean(reader['pinyinVisible'], '拼音显隐')
-    }
-  }
-
-  if (root['studio'] !== undefined) {
-    const studio = asRecord(root['studio'], '设置项 studio')
-    assertKnownKeys(studio, ['lastAgeBand'], 'studio')
-    patch.studio = {}
-    const lastAgeBand = studio['lastAgeBand']
-    if (lastAgeBand !== undefined) {
-      if (!isAgeBand(lastAgeBand)) {
-        throw invalidInput('年龄带只能是 6-7 或 8-10')
-      }
-      patch.studio.lastAgeBand = lastAgeBand
     }
   }
 

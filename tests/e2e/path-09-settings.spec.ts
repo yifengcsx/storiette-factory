@@ -3,8 +3,10 @@ import {
   FAKE_IMAGE_API_KEY,
   FAKE_TEXT_API_KEY,
   expect,
+  getSettingsView,
   listStories,
   test,
+  tryUpdateSettings,
 } from './fixtures'
 
 /**
@@ -79,4 +81,12 @@ test('路径 9：文本测试连接成功与图片测试的花费确认', async 
   expect(submit?.prompt).toContain('儿童绘本水彩插画')
   expect(stub.taskPolls).toEqual([{ taskId: submit?.taskId ?? '', status: 'SUCCEEDED' }])
   expect(stub.imageDownloads).toHaveLength(0)
+
+  // v1.1：设置视图不再有 studio 段；studio.lastAgeBand 作为未知键被拒绝。
+  const view = await getSettingsView(page)
+  expect(view).not.toHaveProperty('studio')
+  expect(await tryUpdateSettings(page, { studio: { lastAgeBand: '8-9' } })).toEqual({
+    ok: false,
+    code: 'E_INVALID_INPUT',
+  })
 })

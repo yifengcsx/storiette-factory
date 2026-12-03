@@ -90,7 +90,7 @@ describe('换一篇与避免清单（验收 10）', () => {
     const recorder = recordEvents(harness.service)
 
     const input = {
-      ageBand: '8-10' as const,
+      ageBand: '8-9' as const,
       mode: 'inspiration' as const,
       inspiration: '一条红围巾',
     }
@@ -103,13 +103,13 @@ describe('换一篇与避免清单（验收 10）', () => {
     await waitForTerminal(recorder, second.generationId)
 
     const firstMessage = harness.text.calls[0]?.messages[1]?.content ?? ''
-    expect(firstMessage).toContain('年龄带：8–10 岁')
+    expect(firstMessage).toContain('年龄带：8–9 岁')
     expect(firstMessage).toContain('模式：灵感')
     expect(firstMessage).toContain('灵感（原文）：一条红围巾')
     expect(firstMessage).not.toContain('避免清单')
 
     const secondMessage = harness.text.calls[1]?.messages[1]?.content ?? ''
-    expect(secondMessage).toContain('年龄带：8–10 岁')
+    expect(secondMessage).toContain('年龄带：8–9 岁')
     expect(secondMessage).toContain('模式：换一篇（同一灵感）')
     expect(secondMessage).toContain('灵感（原文）：一条红围巾')
     expect(secondMessage).toContain('必须更换主角类型、场景、切入角度中的至少两项')

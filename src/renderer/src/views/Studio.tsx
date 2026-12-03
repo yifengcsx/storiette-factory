@@ -172,8 +172,6 @@ export function Studio(props: StudioProps) {
   const startingRef = useRef(false)
   const startLockRef = useRef(false)
   const bufferedEventsRef = useRef<GenerationEvent[]>([])
-  const ageTouchedRef = useRef(false)
-  const ageWriteChainRef = useRef<Promise<void>>(Promise.resolve())
   const pinyinVisibleRef = useRef(true)
   const callbacksRef = useRef({ onBack, onLibraryChanged, onOpenStory, onOpenSettings })
   callbacksRef.current = { onBack, onLibraryChanged, onOpenStory, onOpenSettings }
@@ -313,50 +311,24 @@ export function Studio(props: StudioProps) {
           return
         }
         pinyinVisibleRef.current = settings.reader.pinyinVisible
-        if (!ageTouchedRef.current) {
-          setAgeBand(settings.studio.lastAgeBand)
-        }
       })
       .catch((error: unknown) => {
         if (disposed) {
           return
         }
         console.warn('[studio] settings:get 失败', codeFromError(error))
-        setSettingsNotice('读取偏好失败，已使用默认年龄带；不影响创作。')
+        setSettingsNotice('读取偏好失败，已使用默认设置；不影响创作。')
       })
     return () => {
       disposed = true
     }
   }, [])
 
-  const persistAgeBand = async (band: AgeBand): Promise<void> => {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        await call(() => window.storiette.updateSettings({ studio: { lastAgeBand: band } }))
-        setSettingsNotice(null)
-        return
-      } catch (error) {
-        if (attempt === 0) {
-          continue
-        }
-        console.warn('[studio] settings:update lastAgeBand 失败', codeFromError(error))
-        setSettingsNotice('年龄带偏好暂时无法保存；本次创作不受影响。')
-      }
-    }
-  }
-
-  /** 连续切换时串行写库，保证「最后一次选择」是最终落库值。 */
-  const queueAgeBandWrite = (band: AgeBand): void => {
-    ageWriteChainRef.current = ageWriteChainRef.current.then(() => persistAgeBand(band))
-  }
-
   const changeAgeBand = (next: AgeBand): void => {
     if (screen !== 'input' || starting || next === ageBand) {
       return
     }
     setAgeBand(next)
-    ageTouchedRef.current = true
-    queueAgeBandWrite(next)
   }
 
   const startGeneration = async (
@@ -639,7 +611,6 @@ export function Studio(props: StudioProps) {
     await cancelActiveSession()
     if (active !== null && active.source === 'started') {
       setAgeBand(active.ageBand)
-      ageTouchedRef.current = true
       setLastMode(active.mode)
       setInspiration(active.mode === 'inspiration' ? active.inspiration : '')
     }

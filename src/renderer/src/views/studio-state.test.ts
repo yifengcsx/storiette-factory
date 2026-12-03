@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { IllustrationStatus } from '@core/contracts'
 import {
+  AGE_BAND_OPTIONS,
+  ageBandLabel,
   applyIllustrationEvent,
   canCreateFromInspiration,
   canSkipIllustration,
@@ -165,6 +167,23 @@ describe('safeServiceMessage', () => {
     expect(safeServiceMessage(leaked)).not.toContain('/Users/')
     expect(safeServiceMessage(leaked)).not.toContain('node_modules')
     expect(safeServiceMessage('sk-abcdefgh12345678')).not.toContain('sk-')
+  })
+})
+
+describe('ageBandLabel / AGE_BAND_OPTIONS', () => {
+  it('只提供三个新年龄带，不提供旧 8–10', () => {
+    expect(AGE_BAND_OPTIONS).toEqual([
+      { value: '6-7', label: '6–7 岁' },
+      { value: '8-9', label: '8–9 岁' },
+      { value: '10-12', label: '10–12 岁' },
+    ])
+  })
+
+  it('四种年龄带值都能显示中文标签', () => {
+    expect(ageBandLabel('6-7')).toBe('6–7 岁')
+    expect(ageBandLabel('8-9')).toBe('8–9 岁')
+    expect(ageBandLabel('10-12')).toBe('10–12 岁')
+    expect(ageBandLabel('8-10')).toBe('8–10 岁')
   })
 })
 

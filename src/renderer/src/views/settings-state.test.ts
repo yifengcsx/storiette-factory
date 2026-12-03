@@ -30,7 +30,6 @@ function makeView(overrides: Partial<SettingsView> = {}): SettingsView {
       ...overrides.image,
     },
     reader: { fontSize: 'm', nightMode: false, pinyinVisible: true },
-    studio: { lastAgeBand: '6-7' },
     secretStorage: 'available',
     ...overrides,
   }
@@ -81,7 +80,6 @@ describe('assembleSettingsPatch', () => {
       image: {},
     })
     expect(patch.reader).toBeUndefined()
-    expect(patch.studio).toBeUndefined()
   })
 
   it('输入新值时文本与图像密钥都整体覆盖，并 trim 留白', () => {

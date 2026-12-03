@@ -25,7 +25,6 @@ export const SETTINGS_KEYS = {
   readerFontSize: 'reader.fontSize',
   readerNightMode: 'reader.nightMode',
   readerPinyinVisible: 'reader.pinyinVisible',
-  studioLastAgeBand: 'studio.lastAgeBand',
 } as const
 
 /** 测试连接固定短提示：一次最小调用，不加载创作宪法、不建会话（spec §5.1）。 */
@@ -37,7 +36,6 @@ const MAX_MODEL_LENGTH = 200
 const MAX_API_KEY_LENGTH = 4096
 
 const FONT_SIZES = ['s', 'm', 'l'] as const
-const AGE_BANDS = ['6-7', '8-10'] as const
 
 export interface SettingsServiceDeps {
   store: SettingsStore
@@ -75,7 +73,6 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
     const textKey = cipher.read(SETTINGS_KEYS.textApiKey, all[SETTINGS_KEYS.textApiKey] ?? null)
     const imageKey = cipher.read(SETTINGS_KEYS.imageApiKey, all[SETTINGS_KEYS.imageApiKey] ?? null)
     const storedFontSize = all[SETTINGS_KEYS.readerFontSize]
-    const storedAgeBand = all[SETTINGS_KEYS.studioLastAgeBand]
     return {
       text: {
         baseUrl: all[SETTINGS_KEYS.textBaseUrl] ?? '',
@@ -87,9 +84,6 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
         fontSize: isFontSize(storedFontSize) ? storedFontSize : 'm',
         nightMode: all[SETTINGS_KEYS.readerNightMode] === '1',
         pinyinVisible: all[SETTINGS_KEYS.readerPinyinVisible] !== '0',
-      },
-      studio: {
-        lastAgeBand: isAgeBand(storedAgeBand) ? storedAgeBand : '6-7',
       },
       secretStorage: cipher.isAvailable() ? 'available' : 'unavailable',
     }
@@ -116,7 +110,7 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
     if (root === null) {
       throw invalidInput('设置补丁必须是对象')
     }
-    assertKnownKeys(root, ['text', 'image', 'reader', 'studio'], '设置补丁')
+    assertKnownKeys(root, ['text', 'image', 'reader'], '设置补丁')
 
     const operations: UpdateOperation[] = []
 
@@ -175,21 +169,6 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
           kind: 'store',
           key: SETTINGS_KEYS.readerPinyinVisible,
           value: flagValue(reader.pinyinVisible, '拼音显隐'),
-        })
-      }
-    }
-
-    if (root.studio !== undefined) {
-      const studio = asSection(root.studio, 'studio')
-      assertKnownKeys(studio, ['lastAgeBand'], 'studio')
-      if (studio.lastAgeBand !== undefined) {
-        if (!isAgeBand(studio.lastAgeBand)) {
-          throw invalidInput('年龄带只能是 6-7 或 8-10')
-        }
-        operations.push({
-          kind: 'store',
-          key: SETTINGS_KEYS.studioLastAgeBand,
-          value: studio.lastAgeBand,
         })
       }
     }
@@ -466,10 +445,6 @@ function flagValue(value: unknown, label: string): string {
 
 function isFontSize(value: unknown): value is 's' | 'm' | 'l' {
   return typeof value === 'string' && (FONT_SIZES as readonly string[]).includes(value)
-}
-
-function isAgeBand(value: unknown): value is '6-7' | '8-10' {
-  return typeof value === 'string' && (AGE_BANDS as readonly string[]).includes(value)
 }
 
 function hostContext(baseUrl: string): LogContext {

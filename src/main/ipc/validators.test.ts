@@ -36,11 +36,18 @@ describe('story:generate 入参校验', () => {
   it('随机惊喜模式缺省 regenerate 为 false，并忽略灵感字段', () => {
     expect(
       validateInvokePayload('story:generate', {
-        ageBand: '8-10',
+        ageBand: '8-9',
         mode: 'surprise',
         inspiration: '应被忽略',
       }),
-    ).toEqual({ ageBand: '8-10', mode: 'surprise', regenerate: false })
+    ).toEqual({ ageBand: '8-9', mode: 'surprise', regenerate: false })
+  })
+
+  it('拒绝只读旧值 8-10，错误消息列出三个新带', () => {
+    expectInvalidInput(
+      () => validateInvokePayload('story:generate', { ageBand: '8-10', mode: 'surprise' }),
+      /年龄带只能是 6-7、8-9 或 10-12/,
+    )
   })
 
   it('拒绝非对象与非法年龄带', () => {
@@ -181,7 +188,6 @@ describe('settings:update 入参校验', () => {
       text: { baseUrl: 'https://api.example.com/v1', model: 'qwen', apiKey: 'sk-1234' },
       image: { apiKey: null },
       reader: { fontSize: 'l', nightMode: true, pinyinVisible: false },
-      studio: { lastAgeBand: '8-10' },
     }
     expect(validateInvokePayload('settings:update', patch)).toEqual(patch)
   })
@@ -236,8 +242,8 @@ describe('settings:update 入参校验', () => {
       /拼音/,
     )
     expectInvalidInput(
-      () => validateInvokePayload('settings:update', { studio: { lastAgeBand: '4-5' } }),
-      /年龄带/,
+      () => validateInvokePayload('settings:update', { studio: { lastAgeBand: '8-9' } }),
+      /未知键：studio/,
     )
   })
 
