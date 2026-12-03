@@ -1,7 +1,7 @@
 # 01 真实端到端冒烟（真实文本＋真实图像）
 
 Type: task
-Status: open
+Status: claimed
 Blocked by: 无
 Label: wayfinder:task
 
