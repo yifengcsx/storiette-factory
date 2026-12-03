@@ -321,6 +321,8 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       regenerate: session.input.regenerate,
       seed: templateSeed,
       preferredTags: session.input.preferredTags ?? undefined,
+      // 灵感模式的 normalized 已是 any，模板也只在随机惊喜渲染该行（spec §2）。
+      protagonistType: session.input.protagonistType,
       avoidList: session.avoidList,
       diagnosis: diagnosis.length > 0 ? diagnosis : undefined,
       rawOutputExcerpt,

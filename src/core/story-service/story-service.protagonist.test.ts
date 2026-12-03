@@ -32,6 +32,8 @@ describe('随机惊喜的主角类型（spec §3）', () => {
     expect(HUMAN_CHARACTER_POOL).toContain(character)
     expect(message).toContain(`- 角色：${character}`)
     expect(message).toContain('主标签：勇气')
+    // spec §2：选了人类主角时，用户消息在模式行后带上主角类型行。
+    expect(message).toContain('模式：随机惊喜\n主角类型：人类\n创作种子（必须使用）：')
     // 种子仍是纯采样结果，只有四项，不混入主角类型。
     expect(Object.keys(saved?.seed ?? {}).sort()).toEqual([
       'character',
@@ -61,7 +63,7 @@ describe('随机惊喜的主角类型（spec §3）', () => {
     expect(ANIMAL_CHARACTER_POOL).toContain(harness.repository.inserts[0]?.story.seed?.character)
   })
 
-  it('缺省与显式 any 等价：角色来自 40 人并集且可审计', async () => {
+  it('缺省与显式 any 等价：角色来自 40 人并集且不渲染主角类型行', async () => {
     const run = async (protagonistType?: 'any') => {
       const harness = createHarness({
         random: () => 0.5,
@@ -76,14 +78,20 @@ describe('随机惊喜的主角类型（spec §3）', () => {
       })
       const terminal = await waitForTerminal(recorder, generationId)
       expect(terminal.type).toBe('done')
-      return harness.repository.inserts[0]?.story.seed
+      return {
+        seed: harness.repository.inserts[0]?.story.seed,
+        message: harness.text.calls[0]?.messages[1]?.content ?? '',
+      }
     }
 
     const omitted = await run()
     const explicit = await run('any')
 
-    expect(omitted).toEqual(explicit)
-    expect(CHARACTER_POOL).toContain(omitted?.character)
+    expect(omitted.seed).toEqual(explicit.seed)
+    expect(CHARACTER_POOL).toContain(omitted.seed?.character)
+    // 默认 any 不输出主角类型行，避免噪音（spec §2）。
+    expect(omitted.message).not.toContain('主角类型')
+    expect(explicit.message).not.toContain('主角类型')
   })
 
   it('不改变主题方向：选了方向时主标签仍来自所选', async () => {

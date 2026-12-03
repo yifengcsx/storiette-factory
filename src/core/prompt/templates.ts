@@ -1,4 +1,4 @@
-import type { AgeBand, CreativeSeed, GenerationMode } from '../contracts/types'
+import type { AgeBand, CreativeSeed, GenerationMode, ProtagonistType } from '../contracts/types'
 import type { ThemeTagName } from '../rules/tags'
 import { formatAvoidList, type AvoidListEntry } from './avoid-list'
 import { renderRetryBlock, type ValidationIssue } from './retry'
@@ -9,6 +9,8 @@ import { renderRetryBlock, type ValidationIssue } from './retry'
  * `ageBand` 是模板首行的一部分；`inspiration` 由调用方 trim 并保证 1–100 字。
  * 各模式只读取自己需要的字段，误传的灵感/种子/清单不会泄漏到另一模式。
  * `preferredTags` 只影响随机惊喜：除主标签外的所选渲染为软提示，不硬校验。
+ * `protagonistType` 只影响随机惊喜：`human`/`animal` 在模式行后追加主角类型行，
+ * 默认 `any` 不渲染（spec §2）；灵感模式忽略。
  */
 export interface RenderUserMessageInput {
   readonly ageBand: AgeBand
@@ -17,6 +19,7 @@ export interface RenderUserMessageInput {
   readonly regenerate?: boolean
   readonly seed?: CreativeSeed
   readonly preferredTags?: readonly ThemeTagName[]
+  readonly protagonistType?: ProtagonistType
   readonly avoidList?: readonly AvoidListEntry[]
   readonly diagnosis?: readonly ValidationIssue[]
   /** 仅 JSON 解析失败重试时提供。 */
@@ -28,6 +31,12 @@ const AGE_BAND_LABEL: Record<AgeBand, string> = {
   '8-9': '8–9 岁',
   '10-12': '10–12 岁',
   '8-10': '8–10 岁',
+}
+
+/** 主角类型行只渲染人类/动物；`any` 是默认值，不渲染（spec §2）。 */
+const PROTAGONIST_TYPE_LABEL: Partial<Record<ProtagonistType, string>> = {
+  human: '人类',
+  animal: '动物',
 }
 
 const SURPRISE_TAIL = '请按创作宪法写一篇原创故事。只输出 JSON，不要输出代码围栏。'
@@ -59,6 +68,7 @@ function renderBaseMessage(input: RenderUserMessageInput): string {
     const lines = [
       `年龄带：${AGE_BAND_LABEL[input.ageBand]}`,
       input.regenerate ? '模式：换一篇（随机惊喜）' : '模式：随机惊喜',
+      ...renderProtagonistTypeLine(input.protagonistType),
       '创作种子（必须使用）：',
       `- 主标签：${seed.mainTag}`,
       `- 角色：${seed.character}`,
@@ -97,6 +107,15 @@ function renderBaseMessage(input: RenderUserMessageInput): string {
     ...renderAvoidListSection(input.avoidList, 'inspiration'),
     REGENERATE_TAIL,
   ].join('\n')
+}
+
+/**
+ * 主角类型行（spec §2）：仅 `human`/`animal` 在模式行之后渲染；
+ * 默认 `any` 与未传时不产生该行，避免噪音。灵感模式不经过这里。
+ */
+function renderProtagonistTypeLine(protagonistType: ProtagonistType | undefined): string[] {
+  const label = protagonistType === undefined ? undefined : PROTAGONIST_TYPE_LABEL[protagonistType]
+  return label === undefined ? [] : [`主角类型：${label}`]
 }
 
 /** 8–9 显式选到偏难方向时追加的强制具体化支架（spec §2 分带附款）。 */

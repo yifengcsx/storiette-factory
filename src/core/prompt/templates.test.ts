@@ -9,6 +9,14 @@ const SEED: CreativeSeed = {
   object: '风筝',
 }
 
+/** 选「人类」主角时的种子：角色来自人类子池（spec §3）。 */
+const HUMAN_SEED: CreativeSeed = {
+  mainTag: '勇气',
+  character: '小满',
+  scene: '雪地',
+  object: '围巾',
+}
+
 const AVOID_ENTRIES: StoryDigest[] = [
   {
     title: '会发光的小石头',
@@ -177,6 +185,56 @@ describe('随机惊喜的主题方向', () => {
 
     expect(message).not.toContain('倾向主题')
     expect(message).not.toContain('具体化支架')
+  })
+})
+
+describe('随机惊喜的主角类型', () => {
+  it('human：模式行之后、创作种子之前逐字追加「主角类型：人类」', () => {
+    expect(render({ seed: HUMAN_SEED, protagonistType: 'human' })).toBe(
+      [
+        '年龄带：6–7 岁',
+        '模式：随机惊喜',
+        '主角类型：人类',
+        '创作种子（必须使用）：',
+        '- 主标签：勇气',
+        '- 角色：小满',
+        '- 场景：雪地',
+        '- 物件：围巾',
+        '请按创作宪法写一篇原创故事。只输出 JSON，不要输出代码围栏。',
+      ].join('\n'),
+    )
+  })
+
+  it('animal：追加「主角类型：动物」', () => {
+    const message = render({ protagonistType: 'animal' })
+
+    expect(message).toContain('模式：随机惊喜\n主角类型：动物\n创作种子（必须使用）：')
+    expect(message).toContain('- 角色：小乌龟')
+  })
+
+  it('默认 any 与省略都不追加主角类型行（不产生噪音）', () => {
+    expect(render({ protagonistType: 'any' })).toBe(SURPRISE_MESSAGE)
+    expect(render({ protagonistType: undefined })).toBe(SURPRISE_MESSAGE)
+  })
+
+  it('换一篇（随机惊喜）沿用主角类型行', () => {
+    const message = render({
+      regenerate: true,
+      avoidList: AVOID_ENTRIES,
+      protagonistType: 'animal',
+    })
+
+    expect(message).toContain('模式：换一篇（随机惊喜）\n主角类型：动物\n创作种子（必须使用）：')
+  })
+
+  it('灵感模式忽略主角类型，即使调用方误传', () => {
+    const message = render({
+      mode: 'inspiration',
+      inspiration: '雨天的伞',
+      protagonistType: 'human',
+    })
+
+    expect(message).not.toContain('主角类型')
   })
 })
 
