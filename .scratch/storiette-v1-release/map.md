@@ -23,14 +23,16 @@ Status: open
 - **自动化基线（2026-12-03，`feat/storiette-mvp`）**：typecheck、809 单测、format:check、build、25 条 E2E、5 个冒烟全绿。
 - **参考**：spec `.scratch/storiette-mvp/spec.md`（§8.3、Testing Decisions、Further Notes）；实施票 11–32；终点产物 `.scratch/storiette-v1-release/release-checklist.md`（由 03 号票产出）。
 - **类型对应技能**：task 按票执行；HITL 票需用户本人参与（输入 key、执行系统打印）。
+- **新登记限制（02）**：系统打印 PDF 的 PingFang 小字无文本层（视觉完整）——写入发布说明。
 
 ## Decisions so far
 
 - [01 真实端到端冒烟（真实文本＋真实图像）](issues/01-real-e2e-smoke.md)：通过——真实文本/图像测试连接均成功（636ms / 3547ms）；约 58s 生成《纸船转了个圈》并自动入库（3×2048×1536 图、494 CJK 字）；日志/导出包/投影零密钥泄露，约 0.8 元。
+- [02 系统打印与导出 PDF 逐页对比](issues/02-system-print-pdf-comparison.md)：通过——3 页对 3 页，页尺寸差 ≤0.4pt，页眉页脚/断行/插图/边距一致；新登记限制：系统打印 PDF 的 PingFang 小字无文本层（视觉完整）。
 
 ## Not yet specified
 
-- 若真实冒烟或打印对比失败：具体缺陷、返工范围与是否回开相关 spec/ADR（等真实事实出现再定）。
+（暂无）
 
 ## Out of scope
 

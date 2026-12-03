@@ -1,7 +1,7 @@
 # 02 系统打印与导出 PDF 逐页对比
 
 Type: task
-Status: claimed
+Status: resolved
 Blocked by: 01
 Label: wayfinder:task
 
@@ -16,3 +16,18 @@ Label: wayfinder:task
 - 允许：图片重编码、字体子集化差异。不允许：页数、断行、插图切分、页眉页脚缺失或明显边距差异。
 - 系统打印对话框默认 A4 / 100% / 背景图形开；用户手动改动属显式覆盖，需在结果中说明。
 - 失败即记录失败项并判定「发布阻塞」。
+
+## Answer
+
+- 结论：**通过**（视觉/版面逐页一致；仅允许的编码差异 + 一项新登记的文本层限制）。
+- 取证：用户本人在 macOS 上以默认对话框设置（A4 / 100% / 背景图形开；未报告覆盖）执行「系统打印 → 存储为 PDF」，随后在同一应用内「导出 PDF」；两份文件均含同一篇《纸船转了个圈》、保留拼音开启。
+- 文件（gitignored）：`tmp/release-v1/manual/system-print.pdf`（macOS Quartz，23.9 MB）、`tmp/release-v1/manual/export.pdf`（Skia/PDF m156，23.2 MB）；逐页对照图 `tmp/release-v1/manual/png/combo-p{1,2,3}.png`；机器对比 `tmp/release-v1/comparison.json`。
+- 对比结论：
+  - 页数 3 = 3；页尺寸 595.28×841.89 vs 594.96×841.92（差 ≤0.4 pt，均为 A4）。
+  - 页眉：第 1 页均无；第 2–3 页均含《纸船转了个圈》与「小故事工坊」，位置一致。
+  - 页脚：两版每页均有「第 N 页 / 共 3 页」。
+  - 正文：每页首行/末行与断行一致（文本层差异见下）；插图在第 1/2/3 页各 1 张、完整不跨页，落点与尺寸差 ≤0.6 pt；正文左边界均 128 pt。
+  - 允许差异：图片重编码与字体子集化。
+- 新登记限制（非阻塞）：系统打印 PDF 中由 PingFang SC 排版的灰色小字（品牌、元信息、拼音、页眉页脚、「— 完 —」）**视觉完整，但在 PDF 文本层不可提取/复制**（Quartz 将其转为图形/无 ToUnicode 字体）；导出 PDF 文本层完整。这是 spec §8.3「复制文本混入拼音」的另一面，需写入发布说明。
+- 方法说明：pdfjs 文本/坐标抽取 + 全页栅格化（system-print / export 各 3 页并排对照）；第 1 页另用 macOS Quartz 渲染核对视觉。
+
