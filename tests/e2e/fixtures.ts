@@ -304,7 +304,6 @@ export interface SettingsViewLike {
   }
   image: { model: string; key: { configured: boolean; hint: string; warning?: string } }
   reader: { fontSize: string; nightMode: boolean; pinyinVisible: boolean }
-  studio: { lastAgeBand: string }
   secretStorage: string
 }
 

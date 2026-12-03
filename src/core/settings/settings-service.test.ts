@@ -259,7 +259,7 @@ function setup(
 }
 
 describe('SettingsService', () => {
-  it('空库合并默认值：文本配置为空、阅读器 m/false/true、年龄带 6-7、密钥未配置', async () => {
+  it('空库合并默认值：文本配置为空、阅读器 m/false/true、密钥未配置，无 studio 段', async () => {
     const h = setup()
 
     const view = await h.service.get()
@@ -268,7 +268,6 @@ describe('SettingsService', () => {
       text: { baseUrl: '', model: '', key: { configured: false, hint: '' } },
       image: { model: 'wan2.7-image', key: { configured: false, hint: '' } },
       reader: { fontSize: 'm', nightMode: false, pinyinVisible: true },
-      studio: { lastAgeBand: '6-7' },
       secretStorage: 'available',
     }
     expect(view).toEqual(expected)
@@ -301,7 +300,7 @@ describe('SettingsService', () => {
     })
     expect(view.image).toEqual({ model: 'wan2.7-image', key: { configured: true, hint: '…cd34' } })
     expect(view.reader).toEqual({ fontSize: 'l', nightMode: true, pinyinVisible: false })
-    expect(view.studio).toEqual({ lastAgeBand: '8-10' })
+    expect(view).not.toHaveProperty('studio')
 
     const serialized = JSON.stringify(view)
     expect(serialized).not.toContain(SAVED_TEXT_KEY)
@@ -310,13 +309,24 @@ describe('SettingsService', () => {
     expect(h.store.writes).toEqual([])
   })
 
-  it('update 写入阅读器偏好、年龄带与文本字段（trim 后落库）并返回最新视图', async () => {
+  it('旧库 studio.* 行保留：不读取、不迁移、不删除', async () => {
+    const h = setup({
+      settings: { 'studio.lastAgeBand': '8-10' },
+    })
+
+    const view = await h.service.get()
+
+    expect(view).not.toHaveProperty('studio')
+    expect(h.store.data.get('studio.lastAgeBand')).toBe('8-10')
+    expect(h.store.writes).toEqual([])
+  })
+
+  it('update 写入阅读器偏好与文本字段（trim 后落库）并返回最新视图', async () => {
     const h = setup()
 
     const view = await h.service.update({
       text: { baseUrl: ' https://api.deepseek.com/v1 ', model: ' deepseek-v4-flash ' },
       reader: { fontSize: 'l', nightMode: true, pinyinVisible: false },
-      studio: { lastAgeBand: '8-10' },
     })
 
     expect(h.store.data).toEqual(
@@ -326,11 +336,10 @@ describe('SettingsService', () => {
         ['reader.fontSize', 'l'],
         ['reader.nightMode', '1'],
         ['reader.pinyinVisible', '0'],
-        ['studio.lastAgeBand', '8-10'],
       ]),
     )
     expect(view.reader).toEqual({ fontSize: 'l', nightMode: true, pinyinVisible: false })
-    expect(view.studio).toEqual({ lastAgeBand: '8-10' })
+    expect(view).not.toHaveProperty('studio')
     expect(view.text.baseUrl).toBe('https://api.deepseek.com/v1')
     expect(view.text.model).toBe('deepseek-v4-flash')
   })
@@ -380,7 +389,7 @@ describe('SettingsService', () => {
       { unknown: {} },
       { text: { apiKeyy: 'sk-x' } },
       { reader: { fontSize: 'xl' } },
-      { studio: { lastAgeBand: '11-12' } },
+      { studio: { lastAgeBand: '8-9' } },
       { text: { baseUrl: 'ftp://example.com' } },
       { text: { baseUrl: 'not a url' } },
       { text: { baseUrl: `https://example.com/${'x'.repeat(2048)}` } },
@@ -411,8 +420,8 @@ describe('SettingsService', () => {
     await expect(
       h.service.update({
         reader: { fontSize: 'l', nightMode: true },
-        studio: { lastAgeBand: '11-12' as never },
-      }),
+        studio: { lastAgeBand: '8-9' },
+      } as never),
     ).rejects.toMatchObject({ code: 'E_INVALID_INPUT' })
     expect(h.store.data.has('reader.fontSize')).toBe(false)
     expect(h.store.data.has('reader.nightMode')).toBe(false)
@@ -424,14 +433,12 @@ describe('SettingsService', () => {
         'reader.fontSize': 'xl',
         'reader.nightMode': 'yes',
         'reader.pinyinVisible': 'maybe',
-        'studio.lastAgeBand': '11-12',
       },
     })
 
     const view = await h.service.get()
 
     expect(view.reader).toEqual({ fontSize: 'm', nightMode: false, pinyinVisible: true })
-    expect(view.studio).toEqual({ lastAgeBand: '6-7' })
   })
 
   it('safeStorage 不可用：旧密文不可读，新密钥只写会话内存，视图标记 unavailable', async () => {
@@ -622,7 +629,7 @@ describe('SettingsService', () => {
     ])
 
     const view = await saved.service.get()
-    expect(Object.keys(view).sort()).toEqual(['image', 'reader', 'secretStorage', 'studio', 'text'])
+    expect(Object.keys(view).sort()).toEqual(['image', 'reader', 'secretStorage', 'text'])
   })
 
   it('testImage 草稿 key 优先；服务错误与异常返回 ok:false 且消息不含密钥', async () => {

@@ -142,15 +142,10 @@ export interface ReaderSettingsView {
   pinyinVisible: boolean
 }
 
-export interface StudioSettingsView {
-  lastAgeBand: AgeBand
-}
-
 export interface SettingsView {
   text: TextSettingsView
   image: ImageSettingsView
   reader: ReaderSettingsView
-  studio: StudioSettingsView
   secretStorage: SecretStorageStatus
 }
 
@@ -168,9 +163,6 @@ export interface SettingsPatch {
     fontSize?: ReaderFontSize
     nightMode?: boolean
     pinyinVisible?: boolean
-  }
-  studio?: {
-    lastAgeBand?: AgeBand
   }
 }
 
