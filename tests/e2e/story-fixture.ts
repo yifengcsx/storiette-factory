@@ -66,10 +66,7 @@ export const LONG_EXTRA_PARAGRAPHS: readonly string[] = [
   '小兔子从屋顶探出头，把邮包举得高高的：“今天的信，还是送给你。”阿橙接过信，里面只有一句话：谢谢你没有回头。他把围巾分给更多路过的小动物，雪地里亮起一盏又一盏小灯笼。',
 ]
 
-export const LONG_PARAGRAPHS: readonly string[] = [
-  ...SAMPLE_PARAGRAPHS,
-  ...LONG_EXTRA_PARAGRAPHS,
-]
+export const LONG_PARAGRAPHS: readonly string[] = [...SAMPLE_PARAGRAPHS, ...LONG_EXTRA_PARAGRAPHS]
 
 /** 381 + 78 + 72 = 531（手算汉字，落在 10–12 的 500–900 硬边界内）。 */
 export const EXPECTED_LONG_WORD_COUNT = 531

@@ -560,7 +560,7 @@ describe('importFromFile（spec §2.6 导入语义）', () => {
   it('导入四种年龄带（含旧 8-10）并原样落库', async () => {
     const ageBands = ['6-7', '8-9', '10-12', '8-10'] as const
     const zipPath = join(root, 'incoming.zip')
-    const stories = ageBands.map((ageBand, index) => {
+    const stories = ageBands.map((ageBand) => {
       const id = `story-${ageBand}`
       return manifestStory({
         id,

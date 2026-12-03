@@ -72,6 +72,11 @@ export type ParseStoryResult =
 /** 导入接受三种新带与只读旧值 8–10（旧包备份恢复）。 */
 const ARCHIVE_AGE_BANDS: readonly AgeBand[] = ['6-7', '8-9', '10-12', '8-10']
 
+/** 把清单里的 `age_band` 收窄为 `AgeBand`（未知值仍由调用方报非法）。 */
+function isArchiveAgeBand(value: unknown): value is AgeBand {
+  return typeof value === 'string' && ARCHIVE_AGE_BANDS.includes(value as AgeBand)
+}
+
 /**
  * 清单级校验（spec §2.6 的顺序）：`format_version` 缺失/非法 → `format`，
  * 高于当前版本 → `version`，`stories` 不是数组 → `format`。
@@ -110,7 +115,7 @@ export function parseManifestStory(value: unknown): ParseStoryResult {
     return { ok: false, reason: '字段 id 缺失或非法' }
   }
   const ageBand = value['age_band']
-  if (typeof ageBand !== 'string' || !ARCHIVE_AGE_BANDS.includes(ageBand as AgeBand)) {
+  if (!isArchiveAgeBand(ageBand)) {
     return { ok: false, reason: '字段 age_band 非法' }
   }
   const mode = value['mode']
