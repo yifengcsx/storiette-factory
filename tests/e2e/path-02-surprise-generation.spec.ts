@@ -1,5 +1,11 @@
 import { THEME_TAGS } from '../../src/core/rules/tags'
-import { CHARACTER_POOL, OBJECT_POOL, SCENE_POOL } from '../../src/core/seed/pools'
+import {
+  ANIMAL_CHARACTER_POOL,
+  CHARACTER_POOL,
+  HUMAN_CHARACTER_POOL,
+  OBJECT_POOL,
+  SCENE_POOL,
+} from '../../src/core/seed/pools'
 import { countCjkHan } from '../../src/core/validation/cjk-count'
 import {
   configureSettings,
@@ -244,4 +250,72 @@ test('路径 2c：主题方向进入用户消息并约束种子主标签', async
   await page.getByTestId('preferred-tags-clear').click()
   await expect(page.getByTestId('preferred-tag-count')).toHaveText('已选 0/3')
   await expect(page.getByTestId('preferred-tags-clear')).toHaveCount(0)
+})
+
+/**
+ * v1.1 票 17：主角类型三选（默认不限）只过滤角色子池；选「人类」时
+ * stub 收到的种子角色来自人类子池，摘要显示「方向」与「主角」，
+ * 「换一篇」沿用类型，选择在创作台会话内保留，灵感创作不受影响。
+ * 不发起真实 AI。
+ */
+test('路径 2d：主角类型过滤角色采样并在会话内保留', async ({ harness }) => {
+  const { page, stub } = harness
+
+  await configureSettings(page, stub)
+  stub.configure({ textDelayMs: 600 })
+  await page.getByTestId('library-fab').click()
+  await expect(page.getByTestId('studio-input')).toBeVisible()
+
+  // 默认不限；文案不再写「由模型自选题材」。
+  await expect(page.getByTestId('protagonist-type')).toHaveCount(3)
+  await expect(page.getByTestId('protagonist-type').filter({ hasText: '不限' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByTestId('studio-input')).not.toContainText('由模型自选题材')
+
+  // 选方向「勇气」与主角「人类」。
+  await page.getByTestId('preferred-tags-summary').click()
+  await page.getByTestId('preferred-tag').filter({ hasText: '勇气' }).click()
+  await page.getByTestId('protagonist-type').filter({ hasText: '人类' }).click()
+  await expect(page.getByTestId('protagonist-type').filter({ hasText: '人类' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByTestId('surprise-create').click()
+
+  // 生成中摘要：年龄带＋模式＋方向＋主角。
+  await expect(page.getByTestId('studio-summary')).toContainText('方向：勇气')
+  await expect(page.getByTestId('studio-summary')).toContainText('主角：人类')
+  await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
+
+  const firstSeed = parseSeedFromUserMessage(stub.textRequests[0]?.userMessage ?? '')
+  expect(firstSeed?.mainTag).toBe('勇气')
+  expect(HUMAN_CHARACTER_POOL).toContain(firstSeed?.character ?? '')
+  expect(ANIMAL_CHARACTER_POOL).not.toContain(firstSeed?.character ?? '')
+
+  // 换一篇沿用同一主角类型。
+  await page.getByTestId('regenerate').click()
+  await expect.poll(() => stub.textRequests.length, { timeout: 60_000 }).toBe(2)
+  await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
+  const secondSeed = parseSeedFromUserMessage(stub.textRequests[1]?.userMessage ?? '')
+  expect(secondSeed?.mainTag).toBe('勇气')
+  expect(HUMAN_CHARACTER_POOL).toContain(secondSeed?.character ?? '')
+
+  // 回到输入：选择仍在（本次会话内保留）。
+  await page.getByTestId('back-to-input').click()
+  await expect(page.getByTestId('protagonist-type').filter({ hasText: '人类' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+
+  // 灵感创作不受主角类型影响：走灵感模板、不带种子。
+  await page.getByTestId('inspiration-input').fill('一条红围巾')
+  await page.getByTestId('inspiration-create').click()
+  await expect.poll(() => stub.textRequests.length, { timeout: 60_000 }).toBe(3)
+  await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
+  const inspirationMessage = stub.textRequests[2]?.userMessage ?? ''
+  expect(inspirationMessage).toContain('灵感（原文）：一条红围巾')
+  expect(inspirationMessage).not.toContain('- 角色：')
+  expect(inspirationMessage).not.toContain('主角类型')
 })
