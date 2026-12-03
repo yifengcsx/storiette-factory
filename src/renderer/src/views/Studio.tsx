@@ -501,6 +501,34 @@ export function Studio(props: StudioProps) {
     }
   }
 
+  /**
+   * 恢复入口与「返回输入」共用的结果清理：槽位、失败与失败动作错误。
+   * 取消恢复只回输入屏，不碰预览与启动错误。
+   */
+  const clearRunResults = (): void => {
+    resetSlotState()
+    setFailure(null)
+    setFailureActionError(null)
+  }
+
+  /**
+   * 回到「可重新开始」的视图基线（spec §5）：在清理结果之外，连同上一次的
+   * 成品预览与启动错误；屏幕、阶段与计时由调用方收尾。
+   */
+  const resetRunView = (): void => {
+    clearRunResults()
+    setPreview(null)
+    setStartError(null)
+  }
+
+  /** 接管恢复的会话：清干净旧视图后进入生成屏；历史槽位与耗时都不补发。 */
+  const enterRecoveredGeneration = (nextPhase: GenerationPhase): void => {
+    resetRunView()
+    setPhase(nextPhase)
+    setRecovery(null)
+    setScreen('generating')
+  }
+
   /** 继续等待：接管进行中会话的生成屏；历史槽位与耗时都不补发。 */
   const resumeRecovery = (): void => {
     if (recovery === null || recovery.phase === 'failed' || recoveryBusy) {
@@ -510,16 +538,9 @@ export function Studio(props: StudioProps) {
     setRunStartedAt(startedAt)
     setNowMs(startedAt)
     activeRef.current = { source: 'recovered', id: recovery.generationId }
-    resetSlotState()
-    setFailure(null)
-    setFailureActionError(null)
-    setPreview(null)
-    setStartError(null)
-    setPhase(recovery.phase)
+    enterRecoveredGeneration(recovery.phase)
     setLastMode(null)
-    setRecovery(null)
     setRecoveryActionError(null)
-    setScreen('generating')
   }
 
   /** 恢复的失败会话重试：复用原会话；失败事件会带来新的失败原因。 */
@@ -537,14 +558,7 @@ export function Studio(props: StudioProps) {
     try {
       await call(() => window.storiette.retryGeneration({ generationId }))
       activeRef.current = { source: 'recovered', id: generationId }
-      resetSlotState()
-      setFailure(null)
-      setFailureActionError(null)
-      setPreview(null)
-      setStartError(null)
-      setPhase(stage === 'illustration' ? 'illustrating' : 'generating')
-      setRecovery(null)
-      setScreen('generating')
+      enterRecoveredGeneration(stage === 'illustration' ? 'illustrating' : 'generating')
     } catch (error) {
       setRunStartedAt(null)
       setRecoveryActionError(messageFromError(error))
@@ -564,9 +578,7 @@ export function Studio(props: StudioProps) {
     try {
       await call(() => window.storiette.cancelGeneration({ generationId }))
       setRecovery(null)
-      resetSlotState()
-      setFailure(null)
-      setFailureActionError(null)
+      clearRunResults()
       setScreen('input')
       setPhase('generating')
       setRunStartedAt(null)
@@ -587,11 +599,7 @@ export function Studio(props: StudioProps) {
     setScreen('input')
     setPhase('generating')
     setRunStartedAt(null)
-    resetSlotState()
-    setFailure(null)
-    setFailureActionError(null)
-    setPreview(null)
-    setStartError(null)
+    resetRunView()
     setPrintNotice(null)
     setRecovery(null)
     setRecoveryNotice(null)
