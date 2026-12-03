@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { IPC_CHANNELS, type IpcResult } from '@core/contracts'
 import type { ServiceError } from '@core/contracts/errors'
 import type {
+  ActiveGenerationView,
   PrintRunResult,
   PrintDocument,
   StoryDetail,
@@ -80,6 +81,7 @@ function makeStoryService() {
     list: vi.fn(async () => []),
     load: vi.fn(async () => STORY_DETAIL),
     deleteStory: vi.fn(async () => {}),
+    getActiveGeneration: vi.fn(async (): Promise<ActiveGenerationView | null> => null),
     buildPrintDocument: vi.fn(async () => PRINT_DOCUMENT),
     exportLibrary: vi.fn(async () => ({ storyCount: 2, illustrationCount: 3 })),
     importLibrary: vi.fn(async () => ({
@@ -180,10 +182,10 @@ function failure(result: IpcResult<unknown>): ServiceError {
 }
 
 describe('IPC handler 注册与统一包装', () => {
-  it('恰好注册 16 个 invoke 通道，与契约一一对应', () => {
+  it('恰好注册 17 个 invoke 通道，与契约一一对应', () => {
     const { handlers } = setup()
     expect([...handlers.keys()].sort()).toEqual(Object.values(IPC_CHANNELS).sort())
-    expect(handlers.size).toBe(16)
+    expect(handlers.size).toBe(17)
     for (const handler of handlers.values()) {
       expect(typeof handler).toBe('function')
     }
@@ -232,6 +234,26 @@ describe('IPC handler 注册与统一包装', () => {
     const error = failure(await invoke('story:delete', { storyId: 'missing' }))
     expect(error.code).toBe('E_NOT_FOUND')
     expect(error.message).toBe('故事不存在')
+  })
+
+  it('story:get-active-generation 无入参，原样返回快照或 null', async () => {
+    const { invoke, story } = setup()
+
+    expect(await invoke('story:get-active-generation')).toEqual({ ok: true, data: null })
+    story.getActiveGeneration.mockResolvedValueOnce({
+      generationId: 'gen-1',
+      phase: 'failed',
+      failureStage: 'text',
+    })
+    expect(await invoke('story:get-active-generation')).toEqual({
+      ok: true,
+      data: { generationId: 'gen-1', phase: 'failed', failureStage: 'text' },
+    })
+    expect(story.getActiveGeneration).toHaveBeenCalledTimes(2)
+
+    const error = failure(await invoke('story:get-active-generation', { generationId: 'g' }))
+    expect(error.code).toBe('E_INVALID_INPUT')
+    expect(story.getActiveGeneration).toHaveBeenCalledTimes(2)
   })
 
   it('非法入参返回 E_INVALID_INPUT，service 不被调用', async () => {

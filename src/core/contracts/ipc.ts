@@ -1,5 +1,6 @@
 import type { ServiceError } from './errors'
 import type {
+  ActiveGenerationView,
   BuildPrintDocumentInput,
   GenerateInput,
   GenerationEvent,
@@ -22,7 +23,7 @@ import type {
 } from './types'
 
 /**
- * IPC 契约：16 个 invoke 通道 + 1 个 main → renderer 单向事件（spec §6.2）。
+ * IPC 契约：17 个 invoke 通道 + 1 个 main → renderer 单向事件（spec §6.2）。
  *
  * 键名就是 `window.storiette` 的方法名；preload 白名单与 main 的 handler
  * 必须严格按此表绑定，不得新增通道。
@@ -36,6 +37,7 @@ export const IPC_CHANNELS = {
   listStories: 'story:list',
   loadStory: 'story:load',
   deleteStory: 'story:delete',
+  getActiveGeneration: 'story:get-active-generation',
   exportLibrary: 'library:export',
   importLibrary: 'library:import',
   buildPrintDocument: 'story:build-print-document',
@@ -61,6 +63,7 @@ export interface IpcInvokeMap {
   'story:list': { input: StoryListInput; output: StorySummary[] }
   'story:load': { input: StoryIdInput; output: StoryDetail }
   'story:delete': { input: StoryIdInput; output: void }
+  'story:get-active-generation': { input: void; output: ActiveGenerationView | null }
   'library:export': { input: void; output: LibraryExportResult }
   'library:import': { input: void; output: LibraryImportResult }
   'story:build-print-document': { input: BuildPrintDocumentInput; output: PrintDocument }
@@ -77,7 +80,7 @@ export type InvokeOutput<C extends InvokeChannel> = IpcInvokeMap[C]['output']
 /** 跨 IPC 的线格式：失败也走正常返回，不跨 contextBridge 抛自定义错误。 */
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: ServiceError }
 
-/** preload 暴露给渲染进程的完整 API：16 个 invoke 方法 + 事件订阅。 */
+/** preload 暴露给渲染进程的完整 API：17 个 invoke 方法 + 事件订阅。 */
 export interface StorietteApi {
   generate(input: GenerateInput): Promise<IpcResult<InvokeOutput<'story:generate'>>>
   retryGeneration(
@@ -95,6 +98,7 @@ export interface StorietteApi {
   listStories(input: StoryListInput): Promise<IpcResult<InvokeOutput<'story:list'>>>
   loadStory(input: StoryIdInput): Promise<IpcResult<InvokeOutput<'story:load'>>>
   deleteStory(input: StoryIdInput): Promise<IpcResult<InvokeOutput<'story:delete'>>>
+  getActiveGeneration(): Promise<IpcResult<InvokeOutput<'story:get-active-generation'>>>
   exportLibrary(): Promise<IpcResult<InvokeOutput<'library:export'>>>
   importLibrary(): Promise<IpcResult<InvokeOutput<'library:import'>>>
   buildPrintDocument(

@@ -9,7 +9,7 @@ import type { GenerationEvent } from '@core/contracts/types'
 /**
  * `window.storiette` 的白名单桥（spec §6.2）。
  *
- * 只按 11 号票的 16 个常量建立方法；不暴露 `ipcRenderer`、任意通道或
+ * 只按契约表的 17 个常量建立方法；不暴露 `ipcRenderer`、任意通道或
  * 发送能力。工厂与 Electron 解耦，便于用假 bridge 断言方法清单。
  */
 
@@ -34,6 +34,7 @@ export function createStorietteApi(bridge: PreloadBridge): StorietteApi {
     listStories: invoke(IPC_CHANNELS.listStories),
     loadStory: invoke(IPC_CHANNELS.loadStory),
     deleteStory: invoke(IPC_CHANNELS.deleteStory),
+    getActiveGeneration: invoke(IPC_CHANNELS.getActiveGeneration),
     exportLibrary: invoke(IPC_CHANNELS.exportLibrary),
     importLibrary: invoke(IPC_CHANNELS.importLibrary),
     buildPrintDocument: invoke(IPC_CHANNELS.buildPrintDocument),
