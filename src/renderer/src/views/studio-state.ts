@@ -9,6 +9,7 @@ import type {
   ProtagonistType,
 } from '@core/contracts'
 import { formatLocalDate } from '@core/contracts/dates'
+import { MAX_PREFERRED_TAGS } from '@core/rules/generation-input'
 import type { ThemeTagName } from '@core/rules/tags'
 
 /**
@@ -131,8 +132,8 @@ export const AGE_BAND_OPTIONS: readonly { value: AgeBand; label: string }[] = [
   { value: '10-12', label: '10–12 岁' },
 ]
 
-/** 随机惊喜主题方向最多选 3 个（spec §3）。 */
-export const MAX_PREFERRED_TAGS = 3
+/** 随机惊喜主题方向上限：与 IPC / 服务层共用同一常量（spec §3）。 */
+export { MAX_PREFERRED_TAGS }
 
 /**
  * 点 chip 的纯状态转移：已选中则取消，未选中且未满 3 个则追加。
