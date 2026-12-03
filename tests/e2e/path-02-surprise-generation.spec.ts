@@ -143,6 +143,8 @@ test('路径 2b：8–9 与 10–12 的年龄带选择、生成输入与加长�
   const firstRequest = stub.textRequests[0]
   const firstMessage = firstRequest?.userMessage ?? ''
   expect(ageBandFromUserMessage(firstMessage)).toBe('8-9')
+  // 默认主角「不限」不输出主角类型行，避免噪音（spec §2）。
+  expect(firstMessage).not.toContain('主角类型')
   // v1.1 系统提示词随请求下发，不再有全局 300–800 硬边界。
   expect(firstRequest?.systemMessage).toContain('为 6–12 岁')
   expect(firstRequest?.systemMessage).toContain('【七之一、分带附款】')
@@ -171,6 +173,7 @@ test('路径 2b：8–9 与 10–12 的年龄带选择、生成输入与加长�
   const secondRequest = stub.textRequests[1]
   const secondMessage = secondRequest?.userMessage ?? ''
   expect(ageBandFromUserMessage(secondMessage)).toBe('10-12')
+  expect(secondMessage).not.toContain('主角类型')
   expect(secondRequest?.systemMessage).toContain('10–12 岁：目标 600–850 字，硬边界 500–900 字')
   const longSeed = parseSeedFromUserMessage(secondMessage)
   expect(THEME_TAGS.map((tag) => tag.name)).toContain(longSeed?.mainTag ?? '')
@@ -289,18 +292,25 @@ test('路径 2d：主角类型过滤角色采样并在会话内保留', async ({
   await expect(page.getByTestId('studio-summary')).toContainText('主角：人类')
   await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
 
-  const firstSeed = parseSeedFromUserMessage(stub.textRequests[0]?.userMessage ?? '')
+  const firstMessage = stub.textRequests[0]?.userMessage ?? ''
+  const firstSeed = parseSeedFromUserMessage(firstMessage)
   expect(firstSeed?.mainTag).toBe('勇气')
   expect(HUMAN_CHARACTER_POOL).toContain(firstSeed?.character ?? '')
   expect(ANIMAL_CHARACTER_POOL).not.toContain(firstSeed?.character ?? '')
+  // spec §2：选了人类主角，用户消息在模式行后带主角类型行。
+  expect(firstMessage).toContain(`模式：随机惊喜\n主角类型：人类\n创作种子（必须使用）：`)
 
   // 换一篇沿用同一主角类型。
   await page.getByTestId('regenerate').click()
   await expect.poll(() => stub.textRequests.length, { timeout: 60_000 }).toBe(2)
   await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
-  const secondSeed = parseSeedFromUserMessage(stub.textRequests[1]?.userMessage ?? '')
+  const secondMessage = stub.textRequests[1]?.userMessage ?? ''
+  const secondSeed = parseSeedFromUserMessage(secondMessage)
   expect(secondSeed?.mainTag).toBe('勇气')
   expect(HUMAN_CHARACTER_POOL).toContain(secondSeed?.character ?? '')
+  expect(secondMessage).toContain(
+    `模式：换一篇（随机惊喜）\n主角类型：人类\n创作种子（必须使用）：`,
+  )
 
   // 回到输入：选择仍在（本次会话内保留）。
   await page.getByTestId('back-to-input').click()
