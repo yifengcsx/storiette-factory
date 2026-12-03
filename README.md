@@ -239,7 +239,7 @@ src/
 ### 进程边界与 IPC
 
 - 渲染进程启用 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`，不开放 `remote`；只通过 preload 暴露的白名单 `window.storiette` 调用主进程。
-- IPC 采用 **17 个白名单 invoke 通道 + 1 个单向事件通道**：故事生成与重试、故事列表与详情、故事删除、进行中会话查询、库导出/导入、打印文档构建与打印执行、设置读取/更新/连通性测试，以及主进程 → 渲染进程的生成事件流。所有入参由主进程校验。
+- IPC 采用 **17 个 IPC 通道（白名单 invoke） + 1 个单向事件通道**：故事生成与重试、故事列表与详情、故事删除、进行中会话查询、库导出/导入、打印文档构建与打印执行、设置读取/更新/连通性测试，以及主进程 → 渲染进程的生成事件流。所有入参由主进程校验。
 - 新增的两个通道是 `story:delete`（入参 `StoryIdInput`，出参 void）与 `story:get-active-generation`（无入参，返回进行中/失败会话的只读快照或 null）；快照不携带配置、密钥、提示词、种子或插图状态。
 - 渲染进程只拿 `storiette-image://<storyId>/<file>` 自定义协议 URL，不拿绝对路径，也不开放任意 `file://` 读取。
 - 错误统一为 `{ code, message, details? }`；日志脱敏，不含密钥、`Authorization` 或完整请求体。
