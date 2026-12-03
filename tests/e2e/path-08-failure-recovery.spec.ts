@@ -26,6 +26,8 @@ test('路径 8a：文本连续校验失败 → 阶段「校验」、可重试、
 
   await expect(page.getByTestId('studio-failed')).toBeVisible({ timeout: 60_000 })
   await expect(page.getByTestId('failure-stage')).toHaveText('校验')
+  await expect(page.getByTestId('failure-reason')).toHaveText('校验未通过')
+  await expect(page.getByTestId('failure-elapsed')).toContainText('秒')
   await expect(page.getByTestId('failure-message')).not.toHaveText('')
   await expect(page.getByTestId('retry-generation')).toBeEnabled()
   await expect(page.getByTestId('edit-inspiration')).toBeEnabled()
@@ -54,6 +56,8 @@ test('路径 8b：文本 HTTP 失败 → 阶段「文本」、图像零调用、
 
   await expect(page.getByTestId('studio-failed')).toBeVisible({ timeout: 60_000 })
   await expect(page.getByTestId('failure-stage')).toHaveText('文本')
+  await expect(page.getByTestId('failure-reason')).toHaveText('其他问题')
+  await expect(page.getByTestId('failure-elapsed')).toContainText('秒')
   await expect(page.getByTestId('failure-message')).not.toHaveText('')
   await expect(page.getByTestId('retry-generation')).toBeEnabled()
 
@@ -133,6 +137,9 @@ test('路径 8d：取消后无故事行、临时目录清空、busy 释放可再
   await expect(page.getByTestId('studio-phase')).toHaveText('正在画插图…', { timeout: 60_000 })
   await expect(slot(0)).toHaveAttribute('data-status', 'ready', { timeout: 30_000 })
   await expect(slot(1)).toHaveAttribute('data-status', 'generating')
+  await expect(page.getByTestId('slot-progress')).toHaveText('已完成 1/2 张')
+  await expect(slot(0).getByTestId('slot-elapsed')).toContainText('本次用时')
+  await expect(slot(1).getByTestId('slot-elapsed')).toContainText('已用')
 
   // 已有一张临时插图落盘；取消后应清空 tmp/generations。
   await expect.poll(() => countFiles(generationsDir), { timeout: 15_000 }).toBeGreaterThan(0)
@@ -148,6 +155,36 @@ test('路径 8d：取消后无故事行、临时目录清空、busy 释放可再
   stub.configure({ imageHold: [], imageFailures: [] })
   await page.getByTestId('library-fab').click()
   await page.getByTestId('surprise-create').click()
+  await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
+  expect(await listStories(page)).toHaveLength(1)
+})
+
+test('路径 8e：文本等待满 60 秒显示安抚与本地计时（假时钟）', async ({ harness }) => {
+  const { page, stub } = harness
+  await configureSettings(page, stub)
+  // 文本接口保持挂起 1.5 秒（主进程的真实计时，不受渲染层假时钟影响）。
+  stub.configure({ textDelayMs: 1_500, imagePollPlan: 'all-immediate' })
+
+  // 在界面开始计时的动作之前安装假时钟；之后的 Date.now 与 setInterval 可控。
+  await page.clock.install({ time: new Date('2026-12-02T12:00:00.000Z') })
+
+  await page.getByTestId('library-fab').click()
+  await page.getByTestId('surprise-create').click()
+
+  await expect(page.getByTestId('studio-generating')).toBeVisible()
+  await expect(page.getByTestId('studio-summary')).toHaveText('6–7 岁 · 随机惊喜')
+  await expect(page.getByTestId('studio-waiting')).toHaveText('正在等待文本接口')
+  await expect(page.getByTestId('studio-elapsed')).toHaveText('已用时 0 秒')
+  await expect(page.getByTestId('slow-text-note')).toHaveCount(0)
+
+  // 推进 61 秒：本地已耗时每秒刷新，文本等待出现 60 秒安抚。
+  await page.clock.fastForward(61_000)
+  await expect(page.getByTestId('studio-elapsed')).toHaveText('已用时 1 分 1 秒')
+  await expect(page.getByTestId('slow-text-note')).toHaveText(
+    '响应较慢，仍在等待；可以继续等待或取消',
+  )
+
+  // 文本响应到达后照常走完管线并入库。
   await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
   expect(await listStories(page)).toHaveLength(1)
 })
