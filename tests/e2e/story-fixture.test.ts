@@ -100,6 +100,18 @@ describe('E2E 故事夹具', () => {
     expect(result.ok).toBe(true)
     expect(story.paragraphs).toHaveLength(LONG_PARAGRAPHS.length)
   })
+
+  it('381 字短夹具不能冒充 10–12：低于 500 字硬边界', () => {
+    const story = buildStory({ mainTag: '勇气' })
+    const result = validateStory({
+      raw: JSON.stringify(story),
+      ageBand: '10-12',
+      mode: 'surprise',
+      seed: { ...SEED, main_tag: '勇气' },
+    })
+    expect(result.ok).toBe(false)
+    expect(result.ok ? [] : result.issues.map((issue) => issue.code)).toContain('WORD_COUNT_RANGE')
+  })
 })
 
 describe('用户消息解析', () => {
