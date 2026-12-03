@@ -177,3 +177,65 @@ test('路径 2b：8–9 与 10–12 的年龄带选择、生成输入与加长�
   expect(countCjkHan(longStory?.paragraphs.join('') ?? '')).toBe(EXPECTED_LONG_WORD_COUNT)
   expect(stub.textRequests).toHaveLength(2)
 })
+
+/**
+ * v1.1 票 16：给随机惊喜选方向 → stub 用户消息含「倾向主题」行、种子主标签
+ * 属于所选；「换一篇」沿用同一方向并移除「主标签不得与最近一篇相同」。
+ * 不发起真实 AI。
+ */
+test('路径 2c：主题方向进入用户消息并约束种子主标签', async ({ harness }) => {
+  const { page, stub } = harness
+
+  await configureSettings(page, stub)
+  await page.getByTestId('library-fab').click()
+  await expect(page.getByTestId('studio-input')).toBeVisible()
+  await expect(page.getByTestId('preferred-tag-count')).toHaveText('已选 0/3')
+
+  // 展开五簇 chip：25 个标签，最多选 3，点同一 chip 取消。
+  await page.getByTestId('preferred-tags-summary').click()
+  await expect(page.getByTestId('preferred-tag')).toHaveCount(25)
+  await page.getByTestId('preferred-tag').filter({ hasText: '勇气' }).click()
+  await page.getByTestId('preferred-tag').filter({ hasText: '好奇心' }).click()
+  await expect(page.getByTestId('preferred-tag-count')).toHaveText('已选 2/3')
+  await expect(page.getByTestId('preferred-tag').filter({ hasText: '勇气' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByTestId('preferred-tag').filter({ hasText: '勇气' }).click()
+  await expect(page.getByTestId('preferred-tag-count')).toHaveText('已选 1/3')
+  await page.getByTestId('preferred-tag').filter({ hasText: '勇气' }).click()
+  await expect(page.getByTestId('preferred-tag-count')).toHaveText('已选 2/3')
+
+  await page.getByTestId('surprise-create').click()
+  await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
+
+  const firstMessage = stub.textRequests[0]?.userMessage ?? ''
+  const seed = parseSeedFromUserMessage(firstMessage)
+  expect(seed).not.toBeNull()
+  const mainTag = seed?.mainTag ?? ''
+  expect(['勇气', '好奇心']).toContain(mainTag)
+  expect(firstMessage).toContain(
+    `倾向主题（尽量涉及，不强制）：${mainTag === '勇气' ? '好奇心' : '勇气'}`,
+  )
+
+  // 换一篇沿用同一方向；带方向的避免清单不再要求主标签与最近一篇不同。
+  await page.getByTestId('regenerate').click()
+  await expect.poll(() => stub.textRequests.length, { timeout: 60_000 }).toBe(2)
+  await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
+
+  const secondMessage = stub.textRequests[1]?.userMessage ?? ''
+  expect(secondMessage).toContain('模式：换一篇（随机惊喜）')
+  const secondSeed = parseSeedFromUserMessage(secondMessage)
+  expect(['勇气', '好奇心']).toContain(secondSeed?.mainTag ?? '')
+  expect(secondMessage).toContain(
+    `倾向主题（尽量涉及，不强制）：${secondSeed?.mainTag === '勇气' ? '好奇心' : '勇气'}`,
+  )
+  expect(secondMessage).toContain('避免清单（最近 5 篇')
+  expect(secondMessage).not.toContain('主标签不得与最近一篇相同')
+  expect(secondMessage).toContain('ending_form 不得与最近一篇相同')
+
+  // 方向在本次创作台会话内保留：再写一篇回到输入时仍显示已选 2/3。
+  await page.getByTestId('back-to-input').click()
+  await expect(page.getByTestId('studio-input')).toBeVisible()
+  await expect(page.getByTestId('preferred-tag-count')).toHaveText('已选 2/3')
+})
