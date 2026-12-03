@@ -1,6 +1,6 @@
 import { ERROR_CODES, serviceError, toServiceError } from '../contracts/errors'
 import type { ServiceError } from '../contracts/errors'
-import { detailsField, failureReasonFor } from '../contracts/failure-reason'
+import { failureReasonFor } from '../contracts/failure-reason'
 import type {
   Clock,
   IllustrationStore,
@@ -785,6 +785,7 @@ function hasJsonParseIssue(issues: readonly ValidationIssue[]): boolean {
 /**
  * 整篇插图失败时，若某个场景的原始错误本身带明确的传输原因
  * （timeout/network/auth/rate_limit），按该错误归因；否则归 illustration。
+ * 归因规则与 `failureReasonFor` 同源，避免两处级联各写一套。
  */
 function explicitSceneError(scenes: readonly SceneSlot[]): ServiceError | null {
   for (const scene of scenes) {
@@ -792,12 +793,7 @@ function explicitSceneError(scenes: readonly SceneSlot[]): ServiceError | null {
     if (error === undefined) {
       continue
     }
-    const reason = detailsField(error.details, 'reason')
-    if (reason === 'timeout' || reason === 'network') {
-      return error
-    }
-    const status = detailsField(error.details, 'status')
-    if (status === 401 || status === 403 || status === 429) {
+    if (failureReasonFor('illustration', error) !== 'illustration') {
       return error
     }
   }

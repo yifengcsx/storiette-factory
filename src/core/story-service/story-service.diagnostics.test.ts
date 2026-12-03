@@ -101,7 +101,7 @@ describe('失败诊断（v1.1 票 12：reason 与本次运行耗时）', () => {
     )
   })
 
-  it('插图错误本身带明确原因时按错误原因（timeout / auth）', async () => {
+  it('插图错误本身带明确原因时按错误原因（timeout / auth / rate_limit）', async () => {
     const reasonFor = async (error: ReturnType<typeof serviceError>): Promise<string> => {
       const harness = createHarness({
         imageResponder: () => {
@@ -126,6 +126,11 @@ describe('失败诊断（v1.1 票 12：reason 与本次运行耗时）', () => {
         }),
       ),
     ).toBe('auth')
+    expect(
+      await reasonFor(
+        serviceError(ERROR_CODES.illustrationFailed, '请求过多，请稍后重试', { status: 429 }),
+      ),
+    ).toBe('rate_limit')
   })
 
   it('retryGeneration 重置本次运行起点：第二次失败只计算重试后的时间', async () => {
