@@ -156,6 +156,20 @@ function generationInputOf(active: ActiveGeneration): GenerateInput | null {
   return input
 }
 
+/** 恢复会话没有输入快照时，「换一篇」退回成品元数据（不含方向）。 */
+function regenerateInputFromDetail(detail: StoryDetail): GenerateInput {
+  const input: GenerateInput = {
+    ageBand: detail.ageBand,
+    mode: detail.mode,
+    regenerate: true,
+  }
+  const inspiration = (detail.inspiration ?? '').trim()
+  if (detail.mode === 'inspiration' && inspiration.length > 0) {
+    input.inspiration = inspiration
+  }
+  return input
+}
+
 export function Studio(props: StudioProps) {
   const { onBack, onLibraryChanged, onOpenStory, onOpenSettings } = props
 
@@ -709,23 +723,16 @@ export function Studio(props: StudioProps) {
       return
     }
     // 优先复用本次生成输入快照（含方向）；恢复的会话没有快照时退回成品元数据。
-    const snapshot = current.input
     const detail = current.detail
-    if (snapshot === null && (detail === null || detail === undefined)) {
+    const base: GenerateInput | null =
+      current.input !== null
+        ? { ...current.input, regenerate: true }
+        : detail === null
+          ? null
+          : regenerateInputFromDetail(detail)
+    if (base === null) {
       return
     }
-    const base: GenerateInput =
-      snapshot !== null
-        ? { ...snapshot, regenerate: true }
-        : {
-            ageBand: (detail as StoryDetail).ageBand,
-            mode: (detail as StoryDetail).mode,
-            regenerate: true,
-            ...((detail as StoryDetail).mode === 'inspiration' &&
-            ((detail as StoryDetail).inspiration ?? '').trim().length > 0
-              ? { inspiration: ((detail as StoryDetail).inspiration ?? '').trim() }
-              : {}),
-          }
     const text = base.mode === 'inspiration' ? (base.inspiration ?? '').trim() : ''
     void startGeneration(base, text)
   }
