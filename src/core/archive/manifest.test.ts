@@ -88,6 +88,41 @@ describe('parseManifest（spec §2.6 清单级校验）', () => {
   })
 })
 
+describe('preferred_tags（spec §4 方向字段）', () => {
+  it('存在时必须是字符串数组，映射为 StoryRecord.preferredTags', () => {
+    const result = parseManifestStory(
+      manifestStory({ preferred_tags: ['勇气', '未来的方向'] }),
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.story.preferredTags).toEqual(['勇气', '未来的方向'])
+    }
+  })
+
+  it('缺失或 null → preferredTags 为 null（旧包兼容）', () => {
+    const missing = parseManifestStory(manifestStory())
+    expect(missing.ok && missing.story.preferredTags).toBeNull()
+
+    const explicitNull = parseManifestStory(manifestStory({ preferred_tags: null }))
+    expect(explicitNull.ok && explicitNull.story.preferredTags).toBeNull()
+  })
+
+  it('形状非法 → 该篇失败并指向 preferred_tags', () => {
+    for (const preferredTags of ['勇气', [1], [''], [null], { tag: '勇气' }]) {
+      const result = parseManifestStory(manifestStory({ preferred_tags: preferredTags }))
+      expect(result.ok, JSON.stringify(preferredTags)).toBe(false)
+      if (!result.ok) {
+        expect(result.reason).toContain('preferred_tags')
+      }
+    }
+  })
+
+  it('MANIFEST_FORMAT_VERSION 保持 1（新增可选字段，旧包可导入）', () => {
+    expect(MANIFEST_FORMAT_VERSION).toBe(1)
+  })
+})
+
 describe('parseManifestStory（必需字段与形状）', () => {
   it('映射为 StoryRecord 并重算 word_count（忽略清单值 999）', () => {
     const result = parseManifestStory(manifestStory())

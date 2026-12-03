@@ -35,6 +35,8 @@ export interface ManifestStory {
   sub_tags: string[]
   ending_form: string
   word_count: number
+  /** 随机惊喜的主题方向；无方向或旧包时省略（spec §4）。 */
+  preferred_tags?: string[]
   text_model: string
   image_model: string
   prompt_version: string
@@ -178,6 +180,12 @@ export function parseManifestStory(value: unknown): ParseStoryResult {
     return { ok: false, reason: '字段 seed 形状非法' }
   }
 
+  // 可选方向字段：缺失/null → null；存在时必须是字符串数组（不强制 25 标签枚举）。
+  const preferredTags = value['preferred_tags'] ?? null
+  if (preferredTags !== null && !isStringArray(preferredTags)) {
+    return { ok: false, reason: '字段 preferred_tags 缺失或不是字符串数组' }
+  }
+
   const illustrations = parseIllustrations(value['illustrations'], id)
   if (typeof illustrations === 'string') {
     return { ok: false, reason: illustrations }
@@ -204,8 +212,7 @@ export function parseManifestStory(value: unknown): ParseStoryResult {
       textModel: value['text_model'] as string,
       imageModel: value['image_model'] as string,
       promptVersion: value['prompt_version'] as string,
-      // 缺失/null 的旧包导入为 null（spec §4）。
-      preferredTags: null,
+      preferredTags: preferredTags === null ? null : [...preferredTags],
       // 自检只作诊断原样携带，不参与导入校验。
       selfCheck: selfCheck as unknown as SelfCheck,
     },
