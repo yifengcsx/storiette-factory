@@ -1,6 +1,6 @@
 # 30 设置页
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 27、21、22
@@ -107,3 +107,11 @@ Phase: P4 界面
 - 图片测试是真实花费；前端确认层是最后一道闸门，不能默认勾选或回车直发。
 - 导入 warnings 可能很长；列表可滚动，不要把整包路径塞进警告。
 - 设置页保存与阅读器即时保存共享 SettingsStore；避免互相覆盖：`SettingsPatch` 只提交本页字段。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `b70314a`
+- 验证：设置冒烟（两节字段、图像模型只读、ftp/空模型就地报错、保存后仅尾号、清除、花费确认取消零请求、880×600）+ 34 条纯函数测试；E2E 路径 7/9 复核。
+- 说明：`smoke:settings` 脚本由 code-review 补齐（`faf9429`）；两条常驻密钥警告由纯函数测试覆盖（运行环境无法自然触发不可用状态）。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

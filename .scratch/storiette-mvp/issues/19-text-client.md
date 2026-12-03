@@ -1,6 +1,6 @@
 # 19 文本客户端（OpenAI 兼容）
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11
@@ -111,3 +111,11 @@ interface TextClient {
 - 全局 `fetch` 在 Electron 主进程的可用性需在 11 的 Electron 45.5.0 上实测；若不可用，停下报告，不得引入未登记 HTTP 库。
 - 超时与取消的组合容易泄漏 timer；测试要覆盖正常完成、超时、外部取消三条路径。
 - Base URL 用户可能填到 `/v1/chat/completions` 或带查询串；查询串不支持，非法或归一化时去掉需在实现中明确并测试。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `8e24df0`
+- 验证：URL 归一化四边界、请求体仅 `model`/`messages`、401/403/429/5xx/网络/超时/取消映射、无自动重试、密钥零泄露；36 用例。
+- 说明：查询串/锚点按实现拒绝（`E_INVALID_INPUT`）并注释；Electron 主进程全局 `fetch` 由最终 E2E 路径 2/9 在真实 Electron 内实测可用。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

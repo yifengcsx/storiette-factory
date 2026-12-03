@@ -1,0 +1,71 @@
+@import 'tailwindcss';
+
+/*
+ * 共享视觉与布局令牌（spec §7.1、票 07 配色）。
+ * 28/29/30 的视图通过 `bg-paper` / `text-ink` / `text-muted` / `border-line`
+ * / `bg-night-*` / `font-story` 复用，避免各自复制色值。
+ */
+@theme {
+  --color-paper: #f4f1e8;
+  --color-ink: #2e2a24;
+  --color-muted: #7a7468;
+  --color-accent: #6f7f4f;
+  --color-line: #dcd6c6;
+  --color-card: #fffdf7;
+  --color-night-bg: #262b22;
+  --color-night-ink: #e7e9dc;
+  --color-night-muted: #a6ac97;
+  --color-night-line: #3b4235;
+  --color-night-card: #2e3529;
+  --font-story: 'Kaiti SC', 'KaiTi', 'STKaiti', 'Noto Serif CJK SC', serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 书架卡片栅格：随宽度自动增减列数（880×600 下为 4 列）。 */
+.story-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 16px;
+}
+
+/*
+ * spec §7.1 共享响应式接缝，28/29 直接套用类名即可：
+ * 插图槽 ≤720px 单列；成品预览两栏 ≤760px 堆叠。
+ */
+.illustration-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .illustration-slots {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.preview-columns {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .preview-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

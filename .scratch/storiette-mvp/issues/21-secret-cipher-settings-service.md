@@ -1,6 +1,6 @@
 # 21 密钥保管与设置服务
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11、17、19、20
@@ -104,3 +104,11 @@ Phase: P2 适配器
 - 不可用回退与不可读是两种状态，不能混用一个 warning。
 - `testImage` 是真实花费路径；自动化测试必须用 fake ImageClient，真实调用只在用户授权下人工执行（U4）。
 - 尾号提示本身是弱信息；不要把更长片段或哈希放进 hint。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `bde2b6f`
+- 验证：`enc:v1:` 密文 / 尾号 / 明文不落库、不可用内存回退、不可读 warning、SettingsPatch 三态与未知键、testText 草稿与 details.missing、testImage 确认、零密钥泄露；18 用例。
+- 说明：safeStorage 适配器以可注入 `SafeStorageLike` 实现，纯 Node 测试不加载 electron；`get/update` 因 SettingsStore 异步而为 Promise。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

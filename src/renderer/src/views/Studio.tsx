@@ -1,0 +1,1342 @@
+import { Fragment, useEffect, useRef, useState } from 'react'
+import type {
+  AgeBand,
+  FailureStage,
+  GenerateInput,
+  GenerationEvent,
+  GenerationMode,
+  GenerationPhase,
+  IllustrationStatus,
+  PrintDocument,
+  StoryDetail,
+  StoryImage,
+  StorySummary,
+} from '@core/contracts'
+import { IpcCallError, call } from '../lib/ipc'
+import { PrintDialog } from '../print/PrintDialog'
+import type { PrintOutcome } from '../print/print-flow'
+import {
+  AGE_BAND_OPTIONS,
+  INSPIRATION_MAX_CHARS,
+  SLOT_STATUS_LABELS,
+  applyIllustrationEvent,
+  canCreateFromInspiration,
+  canSkipIllustration,
+  countSkippedSlots,
+  describeMissingSettings,
+  failureStageLabel,
+  inspirationLength,
+  phaseLabel,
+  previewMetaText,
+  safeServiceMessage,
+  skippedSlotsNote,
+  type IllustrationSlot,
+} from './studio-state'
+
+/**
+ * 创作台（spec §7.3）：输入 → 生成中 → 成品预览 / 失败四态。
+ *
+ * 只消费 `story:generation-event`，事件按当前 generationId 过滤；插图槽位
+ * 用 generationId（会话级过滤）+ sceneIndex（upsert）双键维护。所有 IPC 经
+ * `call()` 解包，界面只显示中文消息，不展示堆栈、密钥或绝对路径。
+ *
+ * props 契约由 27 号票固定，本票不改 App。
+ */
+export interface StudioProps {
+  onBack(): void
+  onLibraryChanged(): void
+  onOpenStory(storyId: string): void
+  onOpenSettings(): void
+}
+
+type StudioScreen = 'input' | 'generating' | 'preview' | 'failed'
+type ConfirmIntent = 'library' | 'input'
+
+interface ActiveGeneration {
+  id: string
+  ageBand: AgeBand
+  mode: GenerationMode
+  /** trim 后原文；随机惊喜为空串。 */
+  inspiration: string
+}
+
+interface StartErrorView {
+  message: string
+  missing: string[]
+  showSettings: boolean
+}
+
+interface FailureView {
+  stage: FailureStage
+  message: string
+  missing: string[]
+}
+
+interface PreviewView {
+  summary: StorySummary
+  detail: StoryDetail | null
+  detailError: string | null
+  skipped: number
+}
+
+interface PrintSessionView {
+  document: PrintDocument
+  pinyinDefault: boolean
+}
+
+const PRIMARY_BUTTON =
+  'rounded-full bg-ink px-5 py-2 text-sm text-white transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40'
+const SECONDARY_BUTTON =
+  'rounded-full border border-line bg-card px-5 py-2 text-sm text-ink transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-40'
+const GHOST_BUTTON =
+  'rounded-full px-4 py-2 text-sm text-muted transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-40'
+const SMALL_BUTTON =
+  'rounded-full border border-line bg-card px-3 py-1 text-xs text-ink transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-40'
+
+const WARNING_BOX =
+  'rounded-xl border border-[#d6bda6] bg-[#f7eee4] px-4 py-3 text-sm text-[#7c4a2d]'
+
+function messageFromError(error: unknown): string {
+  return safeServiceMessage(error instanceof IpcCallError ? error.message : undefined)
+}
+
+function codeFromError(error: unknown): string {
+  if (error instanceof IpcCallError) {
+    return error.code
+  }
+  return error instanceof Error ? error.name : 'unknown'
+}
+
+export function Studio(props: StudioProps) {
+  const { onBack, onLibraryChanged, onOpenStory, onOpenSettings } = props
+
+  const [screen, setScreen] = useState<StudioScreen>('input')
+  const [ageBand, setAgeBand] = useState<AgeBand>('6-7')
+  const [inspiration, setInspiration] = useState('')
+  const [lastMode, setLastMode] = useState<GenerationMode | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [phase, setPhase] = useState<GenerationPhase>('generating')
+  const [slots, setSlots] = useState<IllustrationSlot[]>([])
+  const [slotBusy, setSlotBusy] = useState<ReadonlySet<number>>(() => new Set())
+  const [slotErrors, setSlotErrors] = useState<Readonly<Record<number, string>>>({})
+  const [startError, setStartError] = useState<StartErrorView | null>(null)
+  const [settingsNotice, setSettingsNotice] = useState<string | null>(null)
+  const [failure, setFailure] = useState<FailureView | null>(null)
+  const [failureActionError, setFailureActionError] = useState<string | null>(null)
+  const [preview, setPreview] = useState<PreviewView | null>(null)
+  const [confirmIntent, setConfirmIntent] = useState<ConfirmIntent | null>(null)
+  const [leaving, setLeaving] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [printSession, setPrintSession] = useState<PrintSessionView | null>(null)
+  const [printLoading, setPrintLoading] = useState(false)
+  const [printNotice, setPrintNotice] = useState<string | null>(null)
+
+  const activeRef = useRef<ActiveGeneration | null>(null)
+  const slotsRef = useRef<IllustrationSlot[]>([])
+  const startingRef = useRef(false)
+  const startLockRef = useRef(false)
+  const bufferedEventsRef = useRef<GenerationEvent[]>([])
+  const ageTouchedRef = useRef(false)
+  const ageWriteChainRef = useRef<Promise<void>>(Promise.resolve())
+  const pinyinVisibleRef = useRef(true)
+  const callbacksRef = useRef({ onBack, onLibraryChanged, onOpenStory, onOpenSettings })
+  callbacksRef.current = { onBack, onLibraryChanged, onOpenStory, onOpenSettings }
+  const handleEventRef = useRef<(event: GenerationEvent) => void>(() => {})
+
+  const applySlots = (next: IllustrationSlot[]): void => {
+    slotsRef.current = next
+    setSlots(next)
+  }
+
+  const resetSlotState = (): void => {
+    applySlots([])
+    setSlotBusy(new Set())
+    setSlotErrors({})
+  }
+
+  const loadPreviewDetail = async (storyId: string): Promise<void> => {
+    try {
+      const detail = await call(() => window.storiette.loadStory({ storyId }))
+      setPreview((current) =>
+        current !== null && current.summary.id === storyId
+          ? { ...current, detail, detailError: null }
+          : current,
+      )
+    } catch (error) {
+      const message = messageFromError(error)
+      setPreview((current) =>
+        current !== null && current.summary.id === storyId
+          ? { ...current, detail: null, detailError: message }
+          : current,
+      )
+    }
+  }
+
+  const handleEvent = (event: GenerationEvent): void => {
+    const active = activeRef.current
+    if (active === null) {
+      if (startingRef.current) {
+        bufferedEventsRef.current.push(event)
+      }
+      return
+    }
+    if (event.generationId !== active.id) {
+      return
+    }
+
+    switch (event.type) {
+      case 'state':
+        setPhase(event.phase)
+        return
+      case 'illustration':
+        applySlots(applyIllustrationEvent(slotsRef.current, event))
+        return
+      case 'done':
+        activeRef.current = null
+        setConfirmIntent(null)
+        setScreen('preview')
+        setPreview({
+          summary: event.story,
+          detail: null,
+          detailError: null,
+          skipped: countSkippedSlots(slotsRef.current),
+        })
+        callbacksRef.current.onLibraryChanged()
+        void loadPreviewDetail(event.story.id)
+        return
+      case 'failed':
+        setConfirmIntent(null)
+        setFailure({
+          stage: event.stage,
+          message: safeServiceMessage(event.error.message),
+          missing: describeMissingSettings(event.error.details),
+        })
+        setFailureActionError(null)
+        setScreen('failed')
+        return
+      case 'cancelled':
+        activeRef.current = null
+        setConfirmIntent(null)
+        setPhase('generating')
+        setFailure(null)
+        setFailureActionError(null)
+        resetSlotState()
+        setScreen('input')
+        return
+    }
+  }
+
+  handleEventRef.current = handleEvent
+
+  useEffect(() => {
+    const unsubscribe = window.storiette.onGenerationEvent((event) => handleEventRef.current(event))
+    return unsubscribe
+  }, [])
+
+  useEffect(() => {
+    let disposed = false
+    call(() => window.storiette.getSettings())
+      .then((settings) => {
+        if (disposed) {
+          return
+        }
+        pinyinVisibleRef.current = settings.reader.pinyinVisible
+        if (!ageTouchedRef.current) {
+          setAgeBand(settings.studio.lastAgeBand)
+        }
+      })
+      .catch((error: unknown) => {
+        if (disposed) {
+          return
+        }
+        console.warn('[studio] settings:get 失败', codeFromError(error))
+        setSettingsNotice('读取偏好失败，已使用默认年龄带；不影响创作。')
+      })
+    return () => {
+      disposed = true
+    }
+  }, [])
+
+  const persistAgeBand = async (band: AgeBand): Promise<void> => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await call(() => window.storiette.updateSettings({ studio: { lastAgeBand: band } }))
+        setSettingsNotice(null)
+        return
+      } catch (error) {
+        if (attempt === 0) {
+          continue
+        }
+        console.warn('[studio] settings:update lastAgeBand 失败', codeFromError(error))
+        setSettingsNotice('年龄带偏好暂时无法保存；本次创作不受影响。')
+      }
+    }
+  }
+
+  /** 连续切换时串行写库，保证「最后一次选择」是最终落库值。 */
+  const queueAgeBandWrite = (band: AgeBand): void => {
+    ageWriteChainRef.current = ageWriteChainRef.current.then(() => persistAgeBand(band))
+  }
+
+  const changeAgeBand = (next: AgeBand): void => {
+    if (screen !== 'input' || starting || next === ageBand) {
+      return
+    }
+    setAgeBand(next)
+    ageTouchedRef.current = true
+    queueAgeBandWrite(next)
+  }
+
+  const startGeneration = async (
+    input: GenerateInput,
+    sourceInspiration: string,
+  ): Promise<void> => {
+    if (startLockRef.current) {
+      return
+    }
+    startLockRef.current = true
+    startingRef.current = true
+    bufferedEventsRef.current = []
+    setStarting(true)
+    setStartError(null)
+    setPrintNotice(null)
+
+    try {
+      const result = await call(() => window.storiette.generate(input))
+      const active: ActiveGeneration = {
+        id: result.generationId,
+        ageBand: input.ageBand,
+        mode: input.mode,
+        inspiration: sourceInspiration,
+      }
+      activeRef.current = active
+      resetSlotState()
+      setFailure(null)
+      setFailureActionError(null)
+      setPreview(null)
+      setPhase('generating')
+      setLastMode(input.mode)
+      setAgeBand(input.ageBand)
+      setScreen('generating')
+      startingRef.current = false
+
+      const buffered = bufferedEventsRef.current
+      bufferedEventsRef.current = []
+      for (const event of buffered) {
+        handleEventRef.current(event)
+      }
+    } catch (error) {
+      startingRef.current = false
+      bufferedEventsRef.current = []
+      if (error instanceof IpcCallError) {
+        setStartError({
+          message: safeServiceMessage(error.message),
+          missing: describeMissingSettings(error.details),
+          showSettings: error.code === 'E_CONFIG_MISSING',
+        })
+      } else {
+        setStartError({
+          message: safeServiceMessage(undefined),
+          missing: [],
+          showSettings: false,
+        })
+      }
+    } finally {
+      startLockRef.current = false
+      startingRef.current = false
+      setStarting(false)
+    }
+  }
+
+  const createFromInspiration = (): void => {
+    if (!canCreateFromInspiration(inspiration) || starting) {
+      return
+    }
+    const text = inspiration.trim()
+    void startGeneration({ ageBand, mode: 'inspiration', inspiration: text }, text)
+  }
+
+  const createSurprise = (): void => {
+    if (starting) {
+      return
+    }
+    void startGeneration({ ageBand, mode: 'surprise' }, '')
+  }
+
+  const cancelActiveSession = async (): Promise<void> => {
+    const active = activeRef.current
+    if (active === null) {
+      return
+    }
+    try {
+      await call(() => window.storiette.cancelGeneration({ generationId: active.id }))
+    } catch (error) {
+      // 会话可能已终态（例如刚好 done）；离开流程仍继续，只记日志。
+      console.warn('[studio] cancelGeneration 未成功', codeFromError(error))
+    } finally {
+      // `cancelled` 事件可能已先一步清理；只在仍是同一会话时兜底。
+      if (activeRef.current?.id === active.id) {
+        activeRef.current = null
+        resetSlotState()
+      }
+    }
+  }
+
+  const resetToInput = (): void => {
+    setScreen('input')
+    setPhase('generating')
+    resetSlotState()
+    setFailure(null)
+    setFailureActionError(null)
+    setPreview(null)
+    setStartError(null)
+    setPrintNotice(null)
+  }
+
+  const resolveConfirm = async (): Promise<void> => {
+    if (confirmIntent === null || leaving) {
+      return
+    }
+    const intent = confirmIntent
+    setLeaving(true)
+    setConfirmIntent(null)
+    await cancelActiveSession()
+    setLeaving(false)
+    if (intent === 'library') {
+      callbacksRef.current.onBack()
+      return
+    }
+    resetToInput()
+  }
+
+  const backFromFailed = async (): Promise<void> => {
+    if (leaving) {
+      return
+    }
+    setLeaving(true)
+    await cancelActiveSession()
+    setLeaving(false)
+    callbacksRef.current.onBack()
+  }
+
+  const requestBack = (): void => {
+    if (starting || leaving) {
+      return
+    }
+    if (screen === 'generating') {
+      setConfirmIntent('library')
+      return
+    }
+    if (screen === 'failed') {
+      void backFromFailed()
+      return
+    }
+    callbacksRef.current.onBack()
+  }
+
+  const retryFromFailure = async (): Promise<void> => {
+    const active = activeRef.current
+    const currentFailure = failure
+    if (active === null || currentFailure === null || retrying || leaving) {
+      return
+    }
+    setRetrying(true)
+    setFailureActionError(null)
+    try {
+      await call(() => window.storiette.retryGeneration({ generationId: active.id }))
+      if (currentFailure.stage === 'illustration') {
+        setPhase('illustrating')
+      } else {
+        setPhase('generating')
+        resetSlotState()
+      }
+      setFailure(null)
+      setScreen('generating')
+    } catch (error) {
+      setFailureActionError(messageFromError(error))
+    } finally {
+      setRetrying(false)
+    }
+  }
+
+  const editInspiration = async (): Promise<void> => {
+    if (editing || leaving) {
+      return
+    }
+    const active = activeRef.current
+    setEditing(true)
+    await cancelActiveSession()
+    if (active !== null) {
+      setAgeBand(active.ageBand)
+      ageTouchedRef.current = true
+      setLastMode(active.mode)
+      setInspiration(active.mode === 'inspiration' ? active.inspiration : '')
+    }
+    setScreen('input')
+    setPhase('generating')
+    setFailure(null)
+    setFailureActionError(null)
+    setStartError(null)
+    setPreview(null)
+    setEditing(false)
+  }
+
+  const goSettingsFromFailure = async (): Promise<void> => {
+    if (leaving) {
+      return
+    }
+    setLeaving(true)
+    await cancelActiveSession()
+    setLeaving(false)
+    callbacksRef.current.onOpenSettings()
+  }
+
+  const runSlotCommand = async (sceneIndex: number, command: 'retry' | 'skip'): Promise<void> => {
+    const active = activeRef.current
+    if (active === null || slotBusy.has(sceneIndex)) {
+      return
+    }
+    setSlotBusy((current) => new Set(current).add(sceneIndex))
+    setSlotErrors((current) => {
+      const next = { ...current }
+      delete next[sceneIndex]
+      return next
+    })
+    try {
+      if (command === 'retry') {
+        await call(() =>
+          window.storiette.retryIllustration({ generationId: active.id, sceneIndex }),
+        )
+      } else {
+        await call(() => window.storiette.skipIllustration({ generationId: active.id, sceneIndex }))
+      }
+    } catch (error) {
+      setSlotErrors((current) => ({ ...current, [sceneIndex]: messageFromError(error) }))
+    } finally {
+      setSlotBusy((current) => {
+        const next = new Set(current)
+        next.delete(sceneIndex)
+        return next
+      })
+    }
+  }
+
+  const regenerate = (): void => {
+    const detail = preview?.detail
+    if (detail === null || detail === undefined || starting) {
+      return
+    }
+    const text = detail.mode === 'inspiration' ? (detail.inspiration ?? '').trim() : ''
+    const input: GenerateInput = {
+      ageBand: detail.ageBand,
+      mode: detail.mode,
+      regenerate: true,
+    }
+    if (detail.mode === 'inspiration' && text.length > 0) {
+      input.inspiration = text
+    }
+    void startGeneration(input, text)
+  }
+
+  const openPrint = async (): Promise<void> => {
+    const storyId = preview?.summary.id
+    if (storyId === undefined || printLoading) {
+      return
+    }
+    setPrintLoading(true)
+    setPrintNotice(null)
+    try {
+      const defaultPinyin = pinyinVisibleRef.current
+      const document = await call(() =>
+        window.storiette.buildPrintDocument({ storyId, includePinyin: defaultPinyin }),
+      )
+      setPrintSession({ document, pinyinDefault: defaultPinyin })
+    } catch (error) {
+      setPrintNotice(`打印稿准备失败：${messageFromError(error)}`)
+    } finally {
+      setPrintLoading(false)
+    }
+  }
+
+  const closePrint = (outcome?: PrintOutcome): void => {
+    setPrintSession(null)
+    if (outcome === undefined) {
+      return
+    }
+    if (outcome.status === 'failed') {
+      setPrintNotice(`打印未完成：${safeServiceMessage(outcome.error.message)}`)
+      return
+    }
+    if (outcome.status === 'done' && outcome.filePath !== undefined) {
+      setPrintNotice('PDF 已导出。')
+    }
+  }
+
+  return (
+    <section data-testid="studio-view" className="min-h-screen bg-paper">
+      <header className="mx-auto flex w-full max-w-[1080px] items-center justify-between px-7 py-4">
+        <button
+          type="button"
+          data-testid="studio-back"
+          onClick={requestBack}
+          disabled={starting || leaving}
+          className="rounded-full border border-line bg-card px-4 py-1.5 text-xs text-muted transition-colors hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          ← 返回书架
+        </button>
+        <span className="font-story text-sm tracking-[0.08em] text-muted">小故事工坊</span>
+      </header>
+
+      <main className="mx-auto w-full max-w-[880px] px-7 pb-20 pt-2">
+        {screen === 'input' ? (
+          <InputScreen
+            ageBand={ageBand}
+            inspiration={inspiration}
+            starting={starting}
+            lastMode={lastMode}
+            settingsNotice={settingsNotice}
+            startError={startError}
+            onAgeBandChange={changeAgeBand}
+            onInspirationChange={setInspiration}
+            onCreateFromInspiration={createFromInspiration}
+            onCreateSurprise={createSurprise}
+            onOpenSettings={() => callbacksRef.current.onOpenSettings()}
+          />
+        ) : null}
+
+        {screen === 'generating' && activeRef.current !== null ? (
+          <GeneratingScreen
+            active={activeRef.current}
+            phase={phase}
+            slots={slots}
+            slotBusy={slotBusy}
+            slotErrors={slotErrors}
+            leaving={leaving}
+            onCancel={() => setConfirmIntent('input')}
+            onRetrySlot={(sceneIndex) => void runSlotCommand(sceneIndex, 'retry')}
+            onSkipSlot={(sceneIndex) => void runSlotCommand(sceneIndex, 'skip')}
+          />
+        ) : null}
+
+        {screen === 'preview' && preview !== null ? (
+          <PreviewScreen
+            preview={preview}
+            starting={starting}
+            printLoading={printLoading}
+            printNotice={printNotice}
+            startError={startError}
+            onOpenStory={() => callbacksRef.current.onOpenStory(preview.summary.id)}
+            onPrint={() => void openPrint()}
+            onRegenerate={regenerate}
+            onBackToInput={resetToInput}
+            onReloadDetail={() => {
+              setPreview((current) =>
+                current === null ? current : { ...current, detail: null, detailError: null },
+              )
+              void loadPreviewDetail(preview.summary.id)
+            }}
+            onOpenSettings={() => callbacksRef.current.onOpenSettings()}
+          />
+        ) : null}
+
+        {screen === 'failed' && failure !== null ? (
+          <FailedScreen
+            failure={failure}
+            actionError={failureActionError}
+            retrying={retrying}
+            editing={editing}
+            leaving={leaving}
+            onRetry={() => void retryFromFailure()}
+            onEditInspiration={() => void editInspiration()}
+            onOpenSettings={() => void goSettingsFromFailure()}
+          />
+        ) : null}
+      </main>
+
+      {confirmIntent !== null ? (
+        <ConfirmDialog
+          intent={confirmIntent}
+          leaving={leaving}
+          onStay={() => setConfirmIntent(null)}
+          onConfirm={() => void resolveConfirm()}
+        />
+      ) : null}
+
+      {printSession !== null ? (
+        <PrintDialog
+          document={printSession.document}
+          readerPinyinVisible={printSession.pinyinDefault}
+          onClose={closePrint}
+        />
+      ) : null}
+    </section>
+  )
+}
+
+interface InputScreenProps {
+  ageBand: AgeBand
+  inspiration: string
+  starting: boolean
+  lastMode: GenerationMode | null
+  settingsNotice: string | null
+  startError: StartErrorView | null
+  onAgeBandChange(band: AgeBand): void
+  onInspirationChange(value: string): void
+  onCreateFromInspiration(): void
+  onCreateSurprise(): void
+  onOpenSettings(): void
+}
+
+function InputScreen(props: InputScreenProps) {
+  const length = inspirationLength(props.inspiration)
+  const overLimit = length > INSPIRATION_MAX_CHARS
+  const canCreate = canCreateFromInspiration(props.inspiration)
+
+  return (
+    <div
+      data-testid="studio-input"
+      className="rounded-2xl border border-line bg-card px-6 py-6 shadow-sm"
+    >
+      <h1 className="font-story text-xl text-ink">写一篇新故事</h1>
+      <p className="mt-1 text-sm text-muted">
+        先选年龄带，再给一个灵感；留空交给随机惊喜，由模型自选题材。
+      </p>
+
+      <fieldset className="mt-5">
+        <legend className="text-xs font-medium text-muted">年龄带</legend>
+        <div
+          role="group"
+          aria-label="年龄带"
+          className="mt-2 inline-flex rounded-full border border-line bg-paper p-1"
+        >
+          {AGE_BAND_OPTIONS.map((option) => {
+            const selected = props.ageBand === option.value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                data-testid="age-band"
+                data-band={option.value}
+                aria-pressed={selected}
+                disabled={props.starting}
+                onClick={() => props.onAgeBandChange(option.value)}
+                className={`rounded-full px-4 py-1.5 text-sm transition-colors disabled:cursor-not-allowed ${
+                  selected ? 'bg-ink text-white' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {option.label}
+              </button>
+            )
+          })}
+        </div>
+      </fieldset>
+
+      <label htmlFor="studio-inspiration" className="mt-5 block">
+        <span className="text-xs font-medium text-muted">灵感（可选，最多 100 字）</span>
+        <textarea
+          id="studio-inspiration"
+          data-testid="inspiration-input"
+          value={props.inspiration}
+          rows={4}
+          disabled={props.starting}
+          onChange={(event) => props.onInspirationChange(event.currentTarget.value)}
+          placeholder="例：一只怕黑的小狐狸；或一个关于友谊的主题词…"
+          className="mt-2 w-full resize-none rounded-xl border border-line bg-paper px-3.5 py-3 text-sm leading-6 text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+        />
+      </label>
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span
+          data-testid="inspiration-count"
+          className={overLimit ? 'font-medium text-[#8a4b24]' : 'text-muted'}
+        >
+          {length} / {INSPIRATION_MAX_CHARS}
+        </span>
+        {overLimit ? (
+          <span className="text-[#8a4b24]">灵感最多 100 字，请删减后再创作。</span>
+        ) : null}
+      </div>
+
+      {props.settingsNotice !== null ? (
+        <p role="status" className="mt-3 text-xs text-muted">
+          {props.settingsNotice}
+        </p>
+      ) : null}
+
+      {props.startError !== null ? (
+        <StartErrorBanner error={props.startError} onOpenSettings={props.onOpenSettings} />
+      ) : null}
+
+      {props.lastMode !== null && !props.startError ? (
+        <p className="mt-3 text-xs text-muted">
+          {props.lastMode === 'surprise'
+            ? '上次用了随机惊喜：可以直接再来一次，或写下新的灵感。'
+            : '上次的灵感已为你保留，可修改后重新创作。'}
+        </p>
+      ) : null}
+
+      <div className="mt-5 flex flex-wrap gap-3">
+        <button
+          type="button"
+          data-testid="inspiration-create"
+          disabled={!canCreate || props.starting}
+          onClick={props.onCreateFromInspiration}
+          className={PRIMARY_BUTTON}
+        >
+          用这个灵感创作
+        </button>
+        <button
+          type="button"
+          data-testid="surprise-create"
+          disabled={props.starting}
+          onClick={props.onCreateSurprise}
+          className={SECONDARY_BUTTON}
+        >
+          随机惊喜
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function StartErrorBanner({
+  error,
+  onOpenSettings,
+}: {
+  error: StartErrorView
+  onOpenSettings(): void
+}) {
+  return (
+    <div role="alert" data-testid="studio-generate-error" className={`mt-4 ${WARNING_BOX}`}>
+      <p>{error.message}</p>
+      {error.missing.length > 0 ? (
+        <p data-testid="missing-settings" className="mt-1 text-xs">
+          还缺：{error.missing.join('、')}
+        </p>
+      ) : null}
+      {error.showSettings ? (
+        <button
+          type="button"
+          data-testid="studio-missing-settings"
+          onClick={onOpenSettings}
+          className="mt-3 rounded-full border border-[#b08a6a] px-3 py-1 text-xs text-[#7c4a2d] transition-colors hover:bg-[#efdfce]"
+        >
+          前往设置
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+interface GeneratingScreenProps {
+  active: ActiveGeneration
+  phase: GenerationPhase
+  slots: readonly IllustrationSlot[]
+  slotBusy: ReadonlySet<number>
+  slotErrors: Readonly<Record<number, string>>
+  leaving: boolean
+  onCancel(): void
+  onRetrySlot(sceneIndex: number): void
+  onSkipSlot(sceneIndex: number): void
+}
+
+/** `rewriting` 归在「自检」步内，不另立顶层阶段（spec §3）。 */
+const PROGRESS_STEPS: readonly { phases: readonly GenerationPhase[]; label: string }[] = [
+  { phases: ['generating'], label: '创作' },
+  { phases: ['validating', 'rewriting'], label: '自检' },
+  { phases: ['illustrating'], label: '插图' },
+]
+
+function progressStepIndex(phase: GenerationPhase): number {
+  const index = PROGRESS_STEPS.findIndex((step) => step.phases.includes(phase))
+  return index === -1 ? 0 : index
+}
+
+function GeneratingScreen(props: GeneratingScreenProps) {
+  const { active, phase, slots } = props
+  const currentStep = progressStepIndex(phase)
+
+  return (
+    <div
+      data-testid="studio-generating"
+      className="rounded-2xl border border-line bg-card px-6 py-6 shadow-sm"
+    >
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-accent"
+        />
+        <h1 data-testid="studio-phase" aria-live="polite" className="font-story text-xl text-ink">
+          {phaseLabel(phase)}
+        </h1>
+      </div>
+      <p className="mt-2 text-sm text-muted">
+        {active.mode === 'inspiration'
+          ? `灵感：${active.inspiration}`
+          : '随机惊喜：由模型自选题材。'}
+      </p>
+      <ol
+        aria-hidden="true"
+        className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-muted"
+      >
+        {PROGRESS_STEPS.map((step, index) => {
+          const state =
+            index < currentStep ? 'done' : index === currentStep ? 'current' : 'upcoming'
+          return (
+            <li
+              key={step.label}
+              data-step-state={state}
+              className={`rounded-full border px-2.5 py-0.5 ${
+                state === 'current'
+                  ? 'border-accent bg-accent/10 text-accent'
+                  : state === 'done'
+                    ? 'border-line text-ink'
+                    : 'border-line/60 text-muted'
+              }`}
+            >
+              {state === 'done' ? '✓ ' : ''}
+              {step.label}
+            </li>
+          )
+        })}
+      </ol>
+      <p className="mt-1 text-xs text-muted">
+        通常需要几十秒到一两分钟；插图为并行生成，单张失败可以先重试。
+      </p>
+
+      {phase === 'illustrating' ? (
+        <section className="mt-5" aria-label="插图场景">
+          <h2 className="text-xs font-medium text-muted">插图场景</h2>
+          {slots.length === 0 ? (
+            <p data-testid="studio-slots-preparing" className="mt-2 text-sm text-muted">
+              准备中…
+            </p>
+          ) : (
+            <div className="illustration-slots mt-2">
+              {slots.map((slot) => (
+                <SlotCard
+                  key={slot.sceneIndex}
+                  slot={slot}
+                  busy={props.slotBusy.has(slot.sceneIndex)}
+                  error={props.slotErrors[slot.sceneIndex]}
+                  canSkip={canSkipIllustration(slots, slot.sceneIndex)}
+                  onRetry={() => props.onRetrySlot(slot.sceneIndex)}
+                  onSkip={() => props.onSkipSlot(slot.sceneIndex)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      <div className="mt-6 flex flex-wrap gap-3">
+        <button
+          type="button"
+          data-testid="studio-cancel"
+          onClick={props.onCancel}
+          disabled={props.leaving}
+          className={SECONDARY_BUTTON}
+        >
+          取消本次创作
+        </button>
+      </div>
+    </div>
+  )
+}
+
+const SLOT_TONES: Record<IllustrationStatus, string> = {
+  pending: 'text-muted',
+  generating: 'text-accent',
+  ready: 'text-accent',
+  failed: 'text-[#8a4b24]',
+  skipped: 'text-muted',
+}
+
+function SlotCard({
+  slot,
+  busy,
+  error,
+  canSkip,
+  onRetry,
+  onSkip,
+}: {
+  slot: IllustrationSlot
+  busy: boolean
+  error?: string
+  canSkip: boolean
+  onRetry(): void
+  onSkip(): void
+}) {
+  return (
+    <article
+      data-testid="illustration-slot"
+      data-scene={slot.sceneIndex}
+      data-status={slot.status}
+      data-attempt={slot.attempt}
+      className="rounded-xl border border-line bg-paper px-3 py-3"
+    >
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-ink">插图 {slot.sceneIndex + 1}</span>
+        <span className={SLOT_TONES[slot.status]}>{SLOT_STATUS_LABELS[slot.status]}</span>
+      </div>
+      <p className="mt-1 text-[11px] tabular-nums text-muted">第 {slot.attempt} 次</p>
+      {slot.status === 'failed' && slot.message !== undefined ? (
+        <p data-testid="slot-message" className="mt-1.5 text-xs text-[#8a4b24]">
+          {safeServiceMessage(slot.message)}
+        </p>
+      ) : null}
+      {error !== undefined ? (
+        <p role="alert" className="mt-1.5 text-xs text-[#8a4b24]">
+          {error}
+        </p>
+      ) : null}
+      {slot.status === 'failed' ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button
+            type="button"
+            data-testid="slot-retry"
+            data-scene={slot.sceneIndex}
+            disabled={busy}
+            onClick={onRetry}
+            className={SMALL_BUTTON}
+          >
+            重试
+          </button>
+          {canSkip ? (
+            <button
+              type="button"
+              data-testid="slot-skip"
+              data-scene={slot.sceneIndex}
+              disabled={busy}
+              onClick={onSkip}
+              className={SMALL_BUTTON}
+            >
+              跳过
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </article>
+  )
+}
+
+interface PreviewScreenProps {
+  preview: PreviewView
+  starting: boolean
+  printLoading: boolean
+  printNotice: string | null
+  startError: StartErrorView | null
+  onOpenStory(): void
+  onPrint(): void
+  onRegenerate(): void
+  onBackToInput(): void
+  onReloadDetail(): void
+  onOpenSettings(): void
+}
+
+function PreviewScreen(props: PreviewScreenProps) {
+  const { preview } = props
+  const skippedNote = skippedSlotsNote(preview.skipped)
+  const detail = preview.detail
+
+  return (
+    <div data-testid="studio-preview" className="space-y-4">
+      <div
+        data-testid="preview-auto-saved"
+        className="rounded-xl border border-accent/30 bg-accent/10 px-4 py-3 text-sm text-ink"
+      >
+        <span className="font-medium">已自动入库</span>
+        <span className="text-muted"> · 这篇故事已经放进书架，可以随时回去再读。</span>
+      </div>
+
+      {preview.detailError !== null ? (
+        <div role="alert" className={`${WARNING_BOX} space-y-3`}>
+          <p data-testid="preview-load-error">成品读取失败：{preview.detailError}</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-testid="preview-reload"
+              onClick={props.onReloadDetail}
+              className={SMALL_BUTTON}
+            >
+              重新载入
+            </button>
+            <button
+              type="button"
+              data-testid="open-reader"
+              onClick={props.onOpenStory}
+              className={SMALL_BUTTON}
+            >
+              去阅读
+            </button>
+            <button
+              type="button"
+              data-testid="back-to-input"
+              onClick={props.onBackToInput}
+              className={SMALL_BUTTON}
+            >
+              返回创作台
+            </button>
+          </div>
+        </div>
+      ) : detail === null ? (
+        <div
+          data-testid="studio-preview-loading"
+          className="rounded-2xl border border-line bg-card px-6 py-10 text-center text-sm text-muted"
+        >
+          正在载入成品…
+        </div>
+      ) : (
+        <div className="preview-columns">
+          <article className="rounded-2xl border border-line bg-card px-6 py-5 shadow-sm">
+            <h1 data-testid="story-title" className="font-story text-2xl text-ink">
+              {detail.title}
+            </h1>
+            <p data-testid="story-meta" className="mt-1.5 text-xs text-muted">
+              {previewMetaText(detail)}
+            </p>
+            {skippedNote !== null ? (
+              <p data-testid="skipped-note" className="mt-2 text-xs text-[#7c4a2d]">
+                {skippedNote}
+              </p>
+            ) : null}
+            <div className="mt-4 space-y-3">{renderPreviewBody(detail)}</div>
+          </article>
+
+          <aside className="rounded-2xl border border-line bg-card px-5 py-5 shadow-sm">
+            <h2 className="font-story text-base text-ink">接下来可以</h2>
+            <div className="mt-3 flex flex-col gap-2">
+              <button
+                type="button"
+                data-testid="open-reader"
+                onClick={props.onOpenStory}
+                className={PRIMARY_BUTTON}
+              >
+                去阅读
+              </button>
+              <button
+                type="button"
+                data-testid="open-print"
+                onClick={props.onPrint}
+                disabled={props.printLoading}
+                className={SECONDARY_BUTTON}
+              >
+                {props.printLoading ? '正在准备打印…' : '打印'}
+              </button>
+              <button
+                type="button"
+                data-testid="regenerate"
+                onClick={props.onRegenerate}
+                disabled={props.starting}
+                className={SECONDARY_BUTTON}
+              >
+                {props.starting ? '正在换一篇…' : '换一篇'}
+              </button>
+              <button
+                type="button"
+                data-testid="back-to-input"
+                onClick={props.onBackToInput}
+                className={GHOST_BUTTON}
+              >
+                再写一篇
+              </button>
+            </div>
+            <p className="mt-3 text-[11px] leading-5 text-muted">
+              换一篇会保留这篇故事，并沿用相同的年龄带与模式。
+            </p>
+            {props.printNotice !== null ? (
+              <p role="status" className="mt-3 text-xs text-muted">
+                {props.printNotice}
+              </p>
+            ) : null}
+            {props.startError !== null ? (
+              <StartErrorBanner error={props.startError} onOpenSettings={props.onOpenSettings} />
+            ) : null}
+          </aside>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function groupImagesByAnchor(images: readonly StoryImage[]): Map<number, StoryImage[]> {
+  const grouped = new Map<number, StoryImage[]>()
+  for (const image of images) {
+    const bucket = grouped.get(image.afterParagraph) ?? []
+    bucket.push(image)
+    grouped.set(image.afterParagraph, bucket)
+  }
+  for (const bucket of grouped.values()) {
+    bucket.sort((left, right) => left.sceneIndex - right.sceneIndex)
+  }
+  return grouped
+}
+
+function renderPreviewBody(detail: StoryDetail) {
+  const grouped = groupImagesByAnchor(detail.images)
+  const rendered = new Set<number>()
+
+  return (
+    <>
+      {detail.paragraphs.map((text, index) => (
+        <Fragment key={`paragraph-${index}`}>
+          <p data-testid="story-paragraph" className="font-story text-[15px] leading-7 text-ink">
+            {text}
+          </p>
+          {(grouped.get(index + 1) ?? []).map((image) => {
+            rendered.add(image.sceneIndex)
+            return (
+              <img
+                key={`image-${image.sceneIndex}`}
+                data-testid="story-image"
+                data-scene={image.sceneIndex}
+                src={image.url}
+                alt={`插图 ${image.sceneIndex + 1}`}
+                className="aspect-[4/3] w-full rounded-lg object-cover"
+              />
+            )
+          })}
+        </Fragment>
+      ))}
+      {detail.images
+        .filter((image) => !rendered.has(image.sceneIndex))
+        .map((image) => (
+          <img
+            key={`loose-image-${image.sceneIndex}`}
+            data-testid="story-image"
+            data-scene={image.sceneIndex}
+            src={image.url}
+            alt={`插图 ${image.sceneIndex + 1}`}
+            className="aspect-[4/3] w-full rounded-lg object-cover"
+          />
+        ))}
+    </>
+  )
+}
+
+interface FailedScreenProps {
+  failure: FailureView
+  actionError: string | null
+  retrying: boolean
+  editing: boolean
+  leaving: boolean
+  onRetry(): void
+  onEditInspiration(): void
+  onOpenSettings(): void
+}
+
+function FailedScreen(props: FailedScreenProps) {
+  const { failure } = props
+  const busy = props.retrying || props.editing || props.leaving
+
+  return (
+    <div
+      data-testid="studio-failed"
+      className="rounded-2xl border border-line bg-card px-6 py-6 shadow-sm"
+    >
+      <h1 className="font-story text-xl text-ink">生成失败</h1>
+      <p className="mt-2 text-sm text-muted">
+        失败发生在
+        <span data-testid="failure-stage" className="mx-1 font-medium text-ink">
+          {failureStageLabel(failure.stage)}
+        </span>
+        阶段。
+      </p>
+      <p role="alert" data-testid="failure-message" className={`mt-3 ${WARNING_BOX}`}>
+        {failure.message}
+      </p>
+      {failure.missing.length > 0 ? (
+        <p data-testid="failure-missing" className="mt-2 text-xs text-muted">
+          缺少配置：{failure.missing.join('、')}
+        </p>
+      ) : null}
+      <p className="mt-2 text-xs text-muted">
+        失败的故事不会写入书架；可以重试，或修改灵感后重新创作。
+      </p>
+      {props.actionError !== null ? (
+        <p role="alert" className="mt-2 text-xs text-[#8a4b24]">
+          {props.actionError}
+        </p>
+      ) : null}
+
+      <div className="mt-5 flex flex-wrap gap-3">
+        <button
+          type="button"
+          data-testid="retry-generation"
+          onClick={props.onRetry}
+          disabled={busy}
+          className={PRIMARY_BUTTON}
+        >
+          {props.retrying ? '正在重试…' : '重试'}
+        </button>
+        <button
+          type="button"
+          data-testid="edit-inspiration"
+          onClick={props.onEditInspiration}
+          disabled={busy}
+          className={SECONDARY_BUTTON}
+        >
+          {props.editing ? '正在准备…' : '修改灵感'}
+        </button>
+        <button
+          type="button"
+          data-testid="failed-settings"
+          onClick={props.onOpenSettings}
+          disabled={busy}
+          className={SECONDARY_BUTTON}
+        >
+          前往设置
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ConfirmDialog({
+  intent,
+  leaving,
+  onStay,
+  onConfirm,
+}: {
+  intent: ConfirmIntent
+  leaving: boolean
+  onStay(): void
+  onConfirm(): void
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-6">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="studio-confirm-title"
+        data-testid="leave-confirm"
+        className="w-full max-w-sm rounded-2xl border border-line bg-card px-6 py-5 shadow-xl"
+      >
+        <h2 id="studio-confirm-title" className="font-story text-lg text-ink">
+          {intent === 'library' ? '离开创作台？' : '取消本次创作？'}
+        </h2>
+        <p className="mt-2 text-sm text-muted">进行中的生成会被取消，已生成一半的内容不会保存。</p>
+        <div className="mt-5 flex justify-end gap-3">
+          <button
+            type="button"
+            data-testid="confirm-cancel"
+            onClick={onStay}
+            disabled={leaving}
+            className={SECONDARY_BUTTON}
+          >
+            继续创作
+          </button>
+          <button
+            type="button"
+            data-testid="confirm-leave"
+            onClick={onConfirm}
+            disabled={leaving}
+            className={PRIMARY_BUTTON}
+          >
+            {leaving ? '正在取消…' : intent === 'library' ? '离开并取消' : '取消本次创作'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

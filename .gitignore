@@ -22,6 +22,7 @@ logs/
 node_modules/
 dist/
 /build/
+/out/
 coverage/
 *.tsbuildinfo
 
@@ -37,3 +38,5 @@ venv/
 # Temp / runtime cache
 tmp/
 .cache/
+# Qoder agent worktrees
+.qoder/

@@ -1,6 +1,6 @@
 # 13 提示词体系与用户消息模板
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11
@@ -102,3 +102,11 @@ function renderUserMessage(input: RenderUserMessageInput): string
 
 - 逐字搬运容易漏段；建议实现后按 06 §2 的小节顺序做一次人工 diff，再跑结构测试。
 - 06 与 spec 若有措辞冲突，以 spec 为准并记录；不得静默改 06 原文。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `1da06cc`
+- 验证：与 `design/06-story-prompt-system.md` §2 逐字 diff 0 差异（152 行 / 12 小节）；结构测试 20 条；五种模板与避免清单 ≤5 均覆盖。
+- 偏差：06 §2 不含五母题簇表，簇归属落在 `src/core/rules/tags.ts`（14/15 复用）；「典型冲突设定」否定断言的阳性对照实际锚定 `research/01-classics-methodology.md`（票面写「06 原文」与事实不符）。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

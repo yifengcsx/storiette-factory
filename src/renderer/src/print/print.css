@@ -1,0 +1,155 @@
+/* ============================================================
+   打印稿（spec §8.1 / 09 打印规格）。顶层样式表：@page 必须定义在这里。
+   屏幕隐藏 #print-root，@media print 只显示它并隐藏应用 UI 与弹层。
+   打印始终浅色，不读取夜间/主题变量。
+   ============================================================ */
+
+@page {
+  size: A4;
+  margin: 18mm 20mm;
+}
+
+/* 屏幕隐藏、打印可见（spec §7.6）。 */
+#print-root {
+  display: none;
+}
+
+.print-doc {
+  font-family: 'Kaiti SC', KaiTi, STKaiti, 'Noto Serif CJK SC', serif;
+  font-size: 12pt;
+  line-height: 1.9;
+  color: #2e2a24;
+  background: #fff;
+}
+
+.print-head {
+  width: 120mm;
+  margin: 0 auto 1.4em;
+  text-align: center;
+  break-after: avoid;
+}
+
+.print-brand {
+  margin: 0 0 7mm;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-size: 8pt;
+  letter-spacing: 0.3em;
+  color: #6e685c;
+}
+
+.print-head h1 {
+  margin: 0 0 0.45em;
+  font-family: inherit;
+  font-size: 23pt;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+}
+
+.print-meta {
+  margin: 0;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-size: 8.4pt;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  color: #6e685c;
+}
+
+.print-story {
+  width: 120mm;
+  margin: 0 auto;
+}
+
+.print-story p {
+  margin: 0 0 1em;
+  font-size: 12pt;
+  line-height: 1.9;
+  text-align: left;
+  text-indent: 2em;
+  line-break: strict;
+  letter-spacing: 0.01em;
+  orphans: 2;
+  widows: 2;
+}
+
+.print-doc .word {
+  display: inline-block;
+  text-indent: 0;
+}
+
+.print-doc ruby {
+  ruby-position: over;
+}
+
+.print-doc rt {
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-size: 55%;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  color: #6e685c;
+  padding-left: 0.18em;
+}
+
+/* 关闭拼音只隐藏 rt，不切换渲染分支。 */
+.print-doc.pinyin-off rt {
+  display: none;
+}
+
+.print-figure {
+  width: 120mm;
+  margin: 1.2em auto;
+  break-inside: avoid;
+}
+
+.print-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.print-end {
+  width: 120mm;
+  margin: 2em auto 0;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-size: 8.4pt;
+  letter-spacing: 0.3em;
+  text-align: center;
+  color: #6e685c;
+  break-before: avoid;
+}
+
+@media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #2e2a24 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* 只显示打印根：应用 UI、弹层与对话框一律隐藏。 */
+  #root,
+  dialog,
+  [role='dialog'] {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+  }
+
+  .print-doc,
+  .print-head,
+  .print-story,
+  .print-end {
+    background: #fff !important;
+    color: #2e2a24 !important;
+  }
+}

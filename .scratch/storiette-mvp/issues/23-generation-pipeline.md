@@ -1,6 +1,6 @@
 # 23 生成管线、会话状态机与成品入库
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 13、14、15、17、18、19、20、21、22
@@ -153,3 +153,11 @@ Phase: P3 编排
 - 跳过最后一张在服务端允许、UI 禁止，两个层不能互相假设；28 的 E2E 必须覆盖。
 - 图片字节大（约 5.9 MB/张），fake 时用小字节；真实保存顺序与回滚仍需 18/22 的临时目录测试配合。
 - 本票不应引入新依赖；需要新依赖时停下报告。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `db54ac5`
+- 验证：状态机与事件顺序、文本闸门与一次重写、插图并行/重试/跳过、取消、配置快照、换一篇避免清单、入库顺序与回滚、list/load/打印投影、归档委托；63 用例。
+- 说明：实现者撞回合上限中断；PM 核磁盘后确认提交完整、611 测试全绿并合并。code-review 修复两处缺陷：core 对 `retryDownload` 任意错误回退重提（重复计费）、并行场景共用全局最近 URL（插图错配）——改为按场景 `retryKey` 隔离且 core 不再自行重提（`faf9429`）。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

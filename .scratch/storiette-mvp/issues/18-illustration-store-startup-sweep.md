@@ -1,6 +1,6 @@
 # 18 插图文件存储与启动清扫
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11、17
@@ -86,3 +86,11 @@ Phase: P2 适配器
 - 清扫误删：只按「无故事行」判定；不能按「空目录」或「旧时间」判定。
 - 并发清扫与生成：清扫在启动后后台执行，此时不应有生成会话；仍要避免删除当前会话临时目录，可通过仅清扫启动时已存在的目录或加锁实现，测试写明。
 - 文件名来自图像客户端，必须在 store 再校验一次。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `f49cef0`
+- 验证：临时/成品移动、回滚、跨设备 copy+unlink 回退、幂等删除、启动清扫（tmp/孤儿/有故事行保留/失败继续）、路径拒绝；21 用例。
+- 说明：按契约对象式签名（`saveTemp(input)`、`sweep({repository,logger})`）；`promote` 返回相对 rootDir 路径；sweep 按启动快照避免误删并发会话目录。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

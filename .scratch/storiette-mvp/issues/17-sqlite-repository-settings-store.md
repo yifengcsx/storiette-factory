@@ -1,6 +1,6 @@
 # 17 SQLite 迁移、故事仓库与设置存储
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11
@@ -102,3 +102,11 @@ ORDER BY created_at DESC;
 - `@electron/rebuild` 与 Electron 45.5.0 的兼容性若失败，停下报告，不得换用其他 SQLite 实现。
 - JSON1 在 better-sqlite3 的编译选项中默认可用；若不可用，停下报告，不改 schema 为标签表。
 - 迁移测试会创建临时文件；测试结束必须清理，避免污染 `userData`。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `42d3383`
+- 验证：真实 SQLite 测试（临时文件 / :memory:）；schema、JSON1 筛选、排序、约束、级联、迁移备份；Node 测试与 Electron 45.5.0（ABI 150）真实加载双验证。
+- 说明：better-sqlite3 13.2.0 使用 N-API 预编译，`rebuild:node` 为幂等空操作；`rebuild:electron` 与 `npm run build` 正常。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

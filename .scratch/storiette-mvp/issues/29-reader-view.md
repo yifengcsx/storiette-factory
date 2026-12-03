@@ -1,6 +1,6 @@
 # 29 阅读器
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 27、16、24
@@ -96,3 +96,11 @@ Phase: P4 界面
 - 楷体在非 macOS 缺失会回退；字体栈按 07，不在本票解决。
 - 拼音开关与打印默认值可能不同步；打印打开时传当前值，不重新读库。
 - 夜间类与打印媒体优先级要测；打印必须浅色。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `4751bb9`
+- 验证：阅读器冒烟数值断言（24px / 行高 48 / 宽 560、大档 28px、插图 560×420、留白 84、ruby 81 个、夜间配色与滤镜、拼音开关零高度变化、偏好恢复、880×600、中文错误态）。
+- 已接受偏差：拼音开关用 `visibility:hidden` 而非 spec §7.4 字面的 `display:none`——实测 `display:none` 会改变布局高度（28px 样本 2171→2039），与「零回流」验收目标冲突，以零回流为优先；>4 字残词块允许自然换行，词典词条仍整块不拆。打印弹层样式落在 `reader.css` 并带变量回退。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

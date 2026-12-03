@@ -1,6 +1,6 @@
 # 15 随机惊喜种子与避免清单
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 11、13
@@ -92,3 +92,11 @@ function buildAvoidList(recent: RecentStoryForDedup[]): AvoidListEntry[]
 - 「五簇等权」容易被实现成「25 标签等权」；测试必须按簇统计，不能只断言返回标签在 25 库内。
 - 随机源若用 `Math.random` 默认值，测试必须显式注入；不允许在测试里 mock 全局随机。
 - 池词表是用户可审定项（U5）；替换时只改常量与规模断言，不改采样算法。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `26f9639`
+- 验证：五簇等权 / 簇内均匀 / 剔除 / 空簇跳过 / 全空回退 / 池规模 24·16·16 / 避免清单 ≤5 四字段；17 用例。
+- 说明：`AvoidListEntry` 按 spec 采用蛇形字段；与 13 模板所需形状的桥接在 23 编排层；池内容用测试内独立 20 专名 oracle 做否定断言。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。

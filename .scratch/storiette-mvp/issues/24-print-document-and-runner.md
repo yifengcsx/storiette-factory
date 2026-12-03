@@ -1,6 +1,6 @@
 # 24 打印稿视图、打印弹层与 printToPDF/系统打印
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Feature: storiette-mvp
 Blocked by: 12、16、23
@@ -110,3 +110,11 @@ Phase: P3 打印/主进程
 - 标题注入 CSS 的转义不完整会导致样式破坏；必须用纯函数并测试所有特殊字符。
 - 系统打印只保证对话框默认设置（A4 / 100% / 背景图形开）下的一致性；用户手动改纸张、缩放或边距属于显式覆盖，不在本票修复。
 - 字体缺失导致断行/页数变化；这是已知限制，不在本票修复（spec §8.3）。
+
+## Comments
+
+- Date: 2026-12-03
+- Merge: `bbfa486`
+- 验证：真实 Electron `printToPDF` + pdfjs 24/24（页尺寸 594.96×841.92pt、首页无页眉、第 2 页页眉、逐页页脚、插图单页完整、拼音开关 4/3 页与零命中）；文件名清洗/标题截断/CSS 转义纯函数。
+- 说明：PrintDialog 样式落在 `reader.css` 并提供跨视图变量回退；code-review 按 DT18 删除本票新增的渲染层组件测试层（`PrintRoot.test.tsx` / `PrintDialog.test.tsx`），保留纯函数测试与真实 PDF 探针（`faf9429`）。
+- 整体验证（2026-12-03，集成分支 `feat/storiette-mvp`）：`typecheck`、809 单测、`format:check`、`build`、25 条 E2E、5 个冒烟脚本全绿。
