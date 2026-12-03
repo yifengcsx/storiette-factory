@@ -5,7 +5,11 @@ import type { ServiceError } from './errors'
  * 后续实现票不得擅自改签名。
  */
 
-export type AgeBand = '6-7' | '8-10'
+/**
+ * 新生成只允许 `6-7` / `8-9` / `10-12`；`8-10` 是 v1.0 旧值，
+ * 只作导入/阅读/打印/导出的只读支持（spec §1）。
+ */
+export type AgeBand = '6-7' | '8-9' | '10-12' | '8-10'
 export type GenerationMode = 'surprise' | 'inspiration'
 export type GenerationPhase = 'generating' | 'validating' | 'rewriting' | 'illustrating'
 export type IllustrationStatus = 'pending' | 'generating' | 'ready' | 'failed' | 'skipped'

@@ -256,19 +256,58 @@ describe('② 必填字段与类型', () => {
   })
 })
 
-describe('③ 字数 300–800', () => {
-  it('299 失败、300 通过、800 通过、801 失败', () => {
-    const tooFew = expectFailure(run(makeStory({}, 299)))
+describe('③ 字数按年龄带硬边界', () => {
+  it('6–7：299 失败、300 通过、600 通过、601 失败', () => {
+    const tooFew = expectFailure(run(makeStory({}, 299), '6-7'))
     expect(issueCodes(tooFew)).toEqual(['WORD_COUNT_RANGE'])
     expect(tooFew[0].path).toBe('paragraphs')
     expect(tooFew[0].detail).toBe(299)
+    expect(tooFew[0].message).toBe('字数 299 字，低于硬边界 300–600（目标 350–550）。')
 
-    expectPass(run(makeStory({}, 300)))
-    expectPass(run(makeStory({}, 800)))
+    expectPass(run(makeStory({}, 300), '6-7'))
+    expectPass(run(makeStory({}, 600), '6-7'))
 
-    const tooMany = expectFailure(run(makeStory({}, 801)))
+    const tooMany = expectFailure(run(makeStory({}, 601), '6-7'))
     expect(issueCodes(tooMany)).toEqual(['WORD_COUNT_RANGE'])
-    expect(tooMany[0].detail).toBe(801)
+    expect(tooMany[0].detail).toBe(601)
+    expect(tooMany[0].message).toBe('字数 601 字，高于硬边界 300–600（目标 350–550）。')
+  })
+
+  it('8–9：299 失败、300 通过、650 通过、651 失败', () => {
+    expect(issueCodes(expectFailure(run(makeStory({}, 299), '8-9')))).toEqual([
+      'WORD_COUNT_RANGE',
+    ])
+
+    expectPass(run(makeStory({}, 300), '8-9'))
+    expectPass(run(makeStory({}, 650), '8-9'))
+
+    const tooMany = expectFailure(run(makeStory({}, 651), '8-9'))
+    expect(issueCodes(tooMany)).toEqual(['WORD_COUNT_RANGE'])
+    expect(tooMany[0].message).toBe('字数 651 字，高于硬边界 300–650（目标 400–600）。')
+  })
+
+  it('10–12：499 失败、500 通过、900 通过、901 失败', () => {
+    const tooFew = expectFailure(run(makeStory({}, 499), '10-12'))
+    expect(issueCodes(tooFew)).toEqual(['WORD_COUNT_RANGE'])
+    expect(tooFew[0].message).toBe('字数 499 字，低于硬边界 500–900（目标 600–850）。')
+
+    expectPass(run(makeStory({}, 500), '10-12'))
+    expectPass(run(makeStory({}, 900), '10-12'))
+
+    const tooMany = expectFailure(run(makeStory({}, 901), '10-12'))
+    expect(issueCodes(tooMany)).toEqual(['WORD_COUNT_RANGE'])
+    expect(tooMany[0].detail).toBe(901)
+  })
+
+  it('旧 8–10 故事按旧硬边界 300–800 校验（只读兼容）', () => {
+    expectPass(run(makeStory({}, 300), '8-10'))
+    expectPass(run(makeStory({}, 800), '8-10'))
+    expect(issueCodes(expectFailure(run(makeStory({}, 299), '8-10')))).toEqual([
+      'WORD_COUNT_RANGE',
+    ])
+    expect(issueCodes(expectFailure(run(makeStory({}, 801), '8-10')))).toEqual([
+      'WORD_COUNT_RANGE',
+    ])
   })
 
   it('含标点、数字、拉丁字母的正文只数汉字', () => {
@@ -663,6 +702,16 @@ describe('软提示', () => {
     expect(warningCodes(run(makeStory({}, 349), '6-7'))).toContain('WORD_COUNT_TARGET')
     expect(warningCodes(run(makeStory({}, 600), '6-7'))).toContain('WORD_COUNT_TARGET')
 
+    expect(warningCodes(run(makeStory({}, 400), '8-9'))).not.toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 600), '8-9'))).not.toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 399), '8-9'))).toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 601), '8-9'))).toContain('WORD_COUNT_TARGET')
+
+    expect(warningCodes(run(makeStory({}, 600), '10-12'))).not.toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 850), '10-12'))).not.toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 599), '10-12'))).toContain('WORD_COUNT_TARGET')
+    expect(warningCodes(run(makeStory({}, 851), '10-12'))).toContain('WORD_COUNT_TARGET')
+
     expect(warningCodes(run(makeStory({}, 500), '8-10'))).not.toContain('WORD_COUNT_TARGET')
     expect(warningCodes(run(makeStory({}, 750), '8-10'))).not.toContain('WORD_COUNT_TARGET')
     expect(warningCodes(run(makeStory({}, 400), '8-10'))).toContain('WORD_COUNT_TARGET')
@@ -672,10 +721,16 @@ describe('软提示', () => {
   it('平均句长偏离年龄带时只记录软提示', () => {
     const average14 = makeStory({ paragraphs: makeSentenceParagraphs(14, 5, 6) })
     expect(warningCodes(run(average14, '6-7'))).toContain('SENTENCE_LENGTH_AVERAGE')
+    expect(warningCodes(run(average14, '8-9'))).not.toContain('SENTENCE_LENGTH_AVERAGE')
     expect(warningCodes(run(average14, '8-10'))).not.toContain('SENTENCE_LENGTH_AVERAGE')
 
-    const average20 = makeStory({ paragraphs: makeSentenceParagraphs(20, 4, 6) })
+    const average20 = makeStory({ paragraphs: makeSentenceParagraphs(20, 5, 6) })
+    expect(warningCodes(run(average20, '8-9'))).toContain('SENTENCE_LENGTH_AVERAGE')
+    expect(warningCodes(run(average20, '10-12'))).not.toContain('SENTENCE_LENGTH_AVERAGE')
     expect(warningCodes(run(average20, '8-10'))).toContain('SENTENCE_LENGTH_AVERAGE')
+
+    const average26 = makeStory({ paragraphs: makeSentenceParagraphs(26, 4, 6) })
+    expect(warningCodes(run(average26, '10-12'))).toContain('SENTENCE_LENGTH_AVERAGE')
 
     const average10 = makeStory({ paragraphs: makeSentenceParagraphs(10, 5, 6) })
     expect(warningCodes(run(average10, '6-7'))).not.toContain('SENTENCE_LENGTH_AVERAGE')

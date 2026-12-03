@@ -1,5 +1,5 @@
 import type { AgeBand } from '../contracts/types'
-import { AGE_BANDS, HARD_WORD_COUNT } from '../rules/age-bands'
+import { AGE_BANDS } from '../rules/age-bands'
 import { BANNED_NAMES } from '../rules/banned-names'
 import {
   BANNED_NARRATIVE_PHRASES,
@@ -318,19 +318,20 @@ function checkWordCount(
   ageBand: AgeBand,
 ): readonly ValidationIssue[] {
   const count = countCjkHan(paragraphs.join(''))
+  const band = AGE_BANDS[ageBand]
+  const { hardMin, hardMax, targetMin, targetMax } = band.wordCount
 
-  if (count >= HARD_WORD_COUNT.min && count <= HARD_WORD_COUNT.max) {
+  if (count >= hardMin && count <= hardMax) {
     return []
   }
 
-  const target = AGE_BANDS[ageBand].wordCount
-  const direction = count < HARD_WORD_COUNT.min ? '低于' : '高于'
+  const direction = count < hardMin ? '低于' : '高于'
 
   return [
     {
       code: 'WORD_COUNT_RANGE',
       path: 'paragraphs',
-      message: `字数 ${count} 字，${direction}硬边界 ${HARD_WORD_COUNT.min}–${HARD_WORD_COUNT.max}（目标 ${target.targetMin}–${target.targetMax}）。`,
+      message: `字数 ${count} 字，${direction}硬边界 ${hardMin}–${hardMax}（目标 ${targetMin}–${targetMax}）。`,
       detail: count,
     },
   ]
