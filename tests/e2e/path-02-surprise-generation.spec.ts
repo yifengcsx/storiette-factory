@@ -238,4 +238,10 @@ test('路径 2c：主题方向进入用户消息并约束种子主标签', async
   await page.getByTestId('back-to-input').click()
   await expect(page.getByTestId('studio-input')).toBeVisible()
   await expect(page.getByTestId('preferred-tag-count')).toHaveText('已选 2/3')
+
+  // 「清除方向」一次回到纯随机。
+  await page.getByTestId('preferred-tags-summary').click()
+  await page.getByTestId('preferred-tags-clear').click()
+  await expect(page.getByTestId('preferred-tag-count')).toHaveText('已选 0/3')
+  await expect(page.getByTestId('preferred-tags-clear')).toHaveCount(0)
 })
