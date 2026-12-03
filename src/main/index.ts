@@ -7,6 +7,7 @@ import { createSettingsService } from '@core/settings/settings-service'
 import { createStoryService, type StoryService } from '@core/story-service/story-service'
 import { createImageClient } from './ai/image-client'
 import { createTextClient } from './ai/text-client'
+import { applyDockIcon, resolveAppIconPath } from './app-icon'
 import {
   DEFAULT_QUIT_CANCEL_TIMEOUT_MS,
   createBeforeQuitHandler,
@@ -159,6 +160,14 @@ if (hasSingleInstanceLock) {
         version: app.getVersion(),
         platform: process.platform,
         dev: isDev,
+      })
+
+      // macOS 开发期 Dock 图标（18 号票）；缺失只记 warn，不影响启动。
+      applyDockIcon({
+        platform: process.platform,
+        app,
+        iconPath: resolveAppIconPath(__dirname),
+        logger,
       })
 
       const db = openDatabaseOrExit({ dbPath: databasePath, dialog, app, logger })
