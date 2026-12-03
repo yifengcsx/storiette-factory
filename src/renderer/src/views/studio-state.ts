@@ -1,4 +1,5 @@
 import type {
+  ActiveGenerationView,
   AgeBand,
   FailureReason,
   FailureStage,
@@ -56,12 +57,23 @@ export function formatElapsed(ms: number): string {
   return `${minutes} 分 ${seconds} 秒`
 }
 
-/** 生成中摘要：年龄带＋模式（方向/主角类型由后续票扩展，本票只留清晰接口）。 */
-export function generationSummaryText(input: {
-  ageBand: AgeBand
-  mode: GenerationMode
-  inspiration?: string | null
-}): string {
+/** 恢复的进行中会话没有输入快照：摘要固定，不编造年龄带与方向（spec §5）。 */
+export const RECOVERED_GENERATING_SUMMARY = '上次的创作仍在进行'
+
+export type GenerationSummaryInput =
+  | { recovered: true }
+  | {
+      recovered?: false
+      ageBand: AgeBand
+      mode: GenerationMode
+      inspiration?: string | null
+    }
+
+/** 生成中摘要：年龄带＋模式；恢复的会话只说明仍在进行（spec §5）。 */
+export function generationSummaryText(input: GenerationSummaryInput): string {
+  if (input.recovered === true) {
+    return RECOVERED_GENERATING_SUMMARY
+  }
   const band = ageBandLabel(input.ageBand)
   if (input.mode === 'surprise') {
     return `${band} · 随机惊喜`
@@ -230,6 +242,76 @@ const FAILURE_REASON_LABELS: Record<FailureReason, string> = {
 
 export function failureReasonLabel(reason: FailureReason): string {
   return FAILURE_REASON_LABELS[reason]
+}
+
+/** 恢复入口查询状态：挂载时查询一次；失败按无会话处理并允许重试（spec §5）。 */
+export type RecoveryQueryState = 'loading' | 'done' | 'error'
+
+export const RECOVERY_QUERY_FAILED_NOTICE =
+  '未能确认上次的创作状态；可以重试查询，或直接开始新的创作。'
+export const RECOVERY_QUERY_RETRY_LABEL = '重试查询'
+
+export type RecoveryBannerView =
+  | {
+      kind: 'running'
+      generationId: string
+      title: '上次的创作还在进行'
+      detail: string
+      primaryLabel: '继续等待'
+      cancelLabel: '取消'
+    }
+  | {
+      kind: 'failed'
+      generationId: string
+      title: '上次生成未完成'
+      detail: string
+      primaryLabel: '重试'
+      cancelLabel: '取消'
+    }
+
+/**
+ * 恢复横幅判定（spec §5）：只读快照 → 横幅文案与动作。
+ * 进行中给「继续等待/取消」，失败给「重试/取消」并用 failureStage 标注阶段。
+ */
+export function recoveryBanner(view: ActiveGenerationView): RecoveryBannerView {
+  if (view.phase === 'failed') {
+    return {
+      kind: 'failed',
+      generationId: view.generationId,
+      title: '上次生成未完成',
+      detail:
+        view.failureStage === undefined
+          ? '上次生成没有完成。'
+          : `失败阶段：${failureStageLabel(view.failureStage)}`,
+      primaryLabel: '重试',
+      cancelLabel: '取消',
+    }
+  }
+  return {
+    kind: 'running',
+    generationId: view.generationId,
+    title: '上次的创作还在进行',
+    detail: `当前阶段：${phaseLabel(view.phase)}`,
+    primaryLabel: '继续等待',
+    cancelLabel: '取消',
+  }
+}
+
+/**
+ * 「开始创作」与「随机惊喜」的可用性：查询期间禁用防竞态；
+ * 有未完成会话时禁用；查询失败按无会话处理（spec §5）。
+ */
+export function canStartCreation(state: {
+  query: RecoveryQueryState
+  hasUnfinishedSession: boolean
+}): boolean {
+  if (state.query === 'loading') {
+    return false
+  }
+  if (state.query === 'error') {
+    return true
+  }
+  return !state.hasUnfinishedSession
 }
 
 const MISSING_SETTING_LABELS: Record<string, string> = {
