@@ -204,6 +204,8 @@ export function parseManifestStory(value: unknown): ParseStoryResult {
       textModel: value['text_model'] as string,
       imageModel: value['image_model'] as string,
       promptVersion: value['prompt_version'] as string,
+      // 缺失/null 的旧包导入为 null（spec §4）。
+      preferredTags: null,
       // 自检只作诊断原样携带，不参与导入校验。
       selfCheck: selfCheck as unknown as SelfCheck,
     },

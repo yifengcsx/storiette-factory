@@ -212,6 +212,7 @@ export function createStoryRepository(db: Database.Database): StoryRepository {
       textModel: row.text_model,
       imageModel: row.image_model,
       promptVersion: row.prompt_version,
+      preferredTags: null,
       selfCheck: parseJson<SelfCheck>(row.self_check_json),
     }
   }

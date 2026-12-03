@@ -43,6 +43,7 @@ function makeStory(overrides: Partial<StoryRecord> = {}): StoryRecord {
     subTags: ['好奇心'],
     endingForm: '物件式',
     wordCount: 13,
+    preferredTags: null,
     textModel: 'deepseek-v4-flash',
     imageModel: 'wan2.7-image',
     promptVersion: '1',

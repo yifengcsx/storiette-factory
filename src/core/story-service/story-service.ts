@@ -134,6 +134,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
         normalized.mode === 'surprise'
           ? sampleSeed({
               ageBand: normalized.ageBand,
+              preferredTags: normalized.preferredTags ?? undefined,
               recentMainTags: recent.map((entry) => entry.mainTag),
               rng: random,
             })
@@ -316,6 +317,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       inspiration: session.input.inspiration ?? undefined,
       regenerate: session.input.regenerate,
       seed: templateSeed,
+      preferredTags: session.input.preferredTags ?? undefined,
       avoidList: session.avoidList,
       diagnosis: diagnosis.length > 0 ? diagnosis : undefined,
       rawOutputExcerpt,

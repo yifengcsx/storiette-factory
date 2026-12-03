@@ -20,6 +20,57 @@ function recentDigest(index: number): StoryDigest {
   }
 }
 
+describe('换一篇沿用主题方向（spec §3）', () => {
+  it('同一方向重新抽种子，避免清单不再要求主标签与最近一篇不同', async () => {
+    const harness = createHarness({
+      random: () => 0.6,
+      textResponses: [
+        rawStoryJson(makeSurpriseStory({}, '好奇心')),
+        rawStoryJson(makeSurpriseStory({ title: '山谷里的好奇心' }, '好奇心')),
+      ],
+    })
+    const recorder = recordEvents(harness.service)
+
+    const first = await harness.service.generate({
+      ageBand: '6-7',
+      mode: 'surprise',
+      preferredTags: ['勇气', '好奇心'],
+    })
+    const firstTerminal = await waitForTerminal(recorder, first.generationId)
+    expect(firstTerminal.type).toBe('done')
+    expect(harness.repository.inserts[0]?.story.preferredTags).toEqual(['勇气', '好奇心'])
+
+    harness.repository.recentRows = [
+      {
+        title: makeRawStory().title,
+        oneLiner: makeRawStory().one_liner,
+        mainTag: '分享',
+        endingForm: '物件式',
+      },
+      recentDigest(1),
+    ]
+
+    const second = await harness.service.generate({
+      ageBand: '6-7',
+      mode: 'surprise',
+      regenerate: true,
+      preferredTags: ['勇气', '好奇心'],
+    })
+    const secondTerminal = await waitForTerminal(recorder, second.generationId)
+    expect(secondTerminal.type).toBe('done')
+
+    const message = harness.text.calls[1]?.messages[1]?.content ?? ''
+    expect(message).toContain('模式：换一篇（随机惊喜）')
+    expect(message).toContain('主标签：好奇心')
+    expect(message).toContain('倾向主题（尽量涉及，不强制）：勇气')
+    expect(message).toContain('避免清单（最近 5 篇')
+    expect(message).toContain('《春风里的红围巾》')
+    expect(message).not.toContain('主标签不得与最近一篇相同')
+    expect(message).toContain('ending_form 不得与最近一篇相同')
+    expect(harness.repository.inserts[1]?.story.preferredTags).toEqual(['勇气', '好奇心'])
+  })
+})
+
 describe('换一篇与避免清单（验收 10）', () => {
   it('随机惊喜 regenerate：避免清单含最近 5 篇、字段正确，并重新抽种子', async () => {
     const rngValues = [0, 0, 0, 0, 0, 0.99, 0.99, 0.99, 0.99, 0.99]
