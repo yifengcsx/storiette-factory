@@ -10,7 +10,8 @@ import type {
   ProtagonistType,
   StoryDigest,
 } from '../contracts/types'
-import { THEME_TAGS, type ThemeTagName } from '../rules/tags'
+import { parsePreferredTags, parseProtagonistType } from '../rules/generation-input'
+import type { ThemeTagName } from '../rules/tags'
 import type { Seed } from '../seed/types'
 import type { RawStoryOutput, ValidationIssue } from '../validation/types'
 
@@ -112,13 +113,7 @@ const ALLOWED_TRANSITIONS: Record<SessionPhase, readonly SessionPhase[]> = {
 /** 新生成只允许三个新带；`'8-10'` 仅作旧值读取/导入/展示。 */
 const GENERATION_AGE_BANDS: readonly AgeBand[] = ['6-7', '8-9', '10-12']
 const MODES: readonly GenerationMode[] = ['surprise', 'inspiration']
-/** 主角类型三值；默认 `any`（spec §3）。 */
-const PROTAGONIST_TYPES: readonly ProtagonistType[] = ['any', 'human', 'animal']
 export const INSPIRATION_MAX_LENGTH = 100
-/** 主题方向最多选 3 个（spec §3）。 */
-export const MAX_PREFERRED_TAGS = 3
-
-const THEME_TAG_NAMES = new Set<string>(THEME_TAGS.map((tag) => tag.name))
 
 export interface CreateSessionInput {
   id: string
@@ -211,7 +206,7 @@ export function normalizeGenerateInput(input: unknown): NormalizedGenerateInput 
 
   // 方向与主角类型先校验形状（两种模式都拒绝非法值），但只有随机惊喜写入会话。
   const preferredTags = parsePreferredTags(record['preferredTags'])
-  const protagonistType = parseProtagonistType(record['protagonistType'])
+  const protagonistType = parseProtagonistType(record['protagonistType']) ?? 'any'
 
   return {
     ageBand: ageBand as AgeBand,
@@ -221,44 +216,6 @@ export function normalizeGenerateInput(input: unknown): NormalizedGenerateInput 
     protagonistType: mode === 'surprise' ? protagonistType : 'any',
     regenerate: regenerate === true,
   }
-}
-
-/** 主角类型：三值缺省 `any`；其他值抛 `E_INVALID_INPUT`（spec §1、§3）。 */
-function parseProtagonistType(value: unknown): ProtagonistType {
-  if (value === undefined) {
-    return 'any'
-  }
-  if (typeof value !== 'string' || !PROTAGONIST_TYPES.includes(value as ProtagonistType)) {
-    throw invalidInputError('主角类型只能是 any、human 或 animal')
-  }
-  return value as ProtagonistType
-}
-
-/**
- * 主题方向：去重后 1–3 个合法主题标签；空数组视为无方向（spec §1）。
- * 非法标签、非数组与超限都抛 `E_INVALID_INPUT`。
- */
-function parsePreferredTags(value: unknown): ThemeTagName[] | null {
-  if (value === undefined) {
-    return null
-  }
-  if (!Array.isArray(value)) {
-    throw invalidInputError('主题方向必须是数组')
-  }
-
-  const tags: ThemeTagName[] = []
-  for (const item of value) {
-    if (typeof item !== 'string' || !THEME_TAG_NAMES.has(item)) {
-      throw invalidInputError('主题方向只能从 25 个主题标签里选')
-    }
-    if (!tags.includes(item as ThemeTagName)) {
-      tags.push(item as ThemeTagName)
-    }
-  }
-  if (tags.length > MAX_PREFERRED_TAGS) {
-    throw invalidInputError(`主题方向最多选 ${MAX_PREFERRED_TAGS} 个`)
-  }
-  return tags.length === 0 ? null : tags
 }
 
 function invalidInputError(message: string) {

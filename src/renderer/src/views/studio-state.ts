@@ -9,6 +9,8 @@ import type {
   ProtagonistType,
 } from '@core/contracts'
 import { formatLocalDate } from '@core/contracts/dates'
+import { AGE_BANDS } from '@core/rules/age-bands'
+import { MAX_PREFERRED_TAGS, PROTAGONIST_TYPE_LABELS } from '@core/rules/generation-input'
 import type { ThemeTagName } from '@core/rules/tags'
 
 /**
@@ -78,18 +80,10 @@ export type GenerationSummaryInput =
 /** 主角类型默认值：不限（spec §3）。 */
 export const PROTAGONIST_TYPE_DEFAULT: ProtagonistType = 'any'
 
-/** 随机惊喜区的三选「不限/人类/动物」；只在随机惊喜路径生效。 */
-export const PROTAGONIST_TYPE_OPTIONS: readonly { value: ProtagonistType; label: string }[] = [
-  { value: 'any', label: '不限' },
-  { value: 'human', label: '人类' },
-  { value: 'animal', label: '动物' },
-]
-
-const PROTAGONIST_TYPE_LABELS: Record<ProtagonistType, string> = {
-  any: '不限',
-  human: '人类',
-  animal: '动物',
-}
+/** 随机惊喜区的三选「不限/人类/动物」；标签与用户消息共用一份（spec §3）。 */
+export const PROTAGONIST_TYPE_OPTIONS: readonly { value: ProtagonistType; label: string }[] = (
+  ['any', 'human', 'animal'] as const
+).map((value) => ({ value, label: PROTAGONIST_TYPE_LABELS[value] }))
 
 export function protagonistTypeLabel(type: ProtagonistType): string {
   return PROTAGONIST_TYPE_LABELS[type]
@@ -125,14 +119,12 @@ export function generationSummaryText(input: GenerationSummaryInput): string {
 export const INSPIRATION_MAX_CHARS = 100
 
 /** 新生成只提供三个新年龄带；旧 8–10 只在阅读/打印/导入中显示。 */
-export const AGE_BAND_OPTIONS: readonly { value: AgeBand; label: string }[] = [
-  { value: '6-7', label: '6–7 岁' },
-  { value: '8-9', label: '8–9 岁' },
-  { value: '10-12', label: '10–12 岁' },
-]
+export const AGE_BAND_OPTIONS: readonly { value: AgeBand; label: string }[] = (
+  ['6-7', '8-9', '10-12'] as const
+).map((value) => ({ value, label: AGE_BANDS[value].label }))
 
-/** 随机惊喜主题方向最多选 3 个（spec §3）。 */
-export const MAX_PREFERRED_TAGS = 3
+/** 随机惊喜主题方向上限：与 IPC / 服务层共用同一常量（spec §3）。 */
+export { MAX_PREFERRED_TAGS }
 
 /**
  * 点 chip 的纯状态转移：已选中则取消，未选中且未满 3 个则追加。
@@ -154,13 +146,6 @@ export function togglePreferredTag(
 /** 「已选 n/3」计数文案。 */
 export function preferredTagsCountLabel(selected: readonly ThemeTagName[]): string {
   return `已选 ${selected.length}/${MAX_PREFERRED_TAGS}`
-}
-
-const AGE_BAND_LABELS: Record<AgeBand, string> = {
-  '6-7': '6–7 岁',
-  '8-9': '8–9 岁',
-  '10-12': '10–12 岁',
-  '8-10': '8–10 岁',
 }
 
 export const SLOT_STATUS_LABELS: Record<IllustrationStatus, string> = {
@@ -438,7 +423,7 @@ export function safeServiceMessage(message: string | undefined): string {
 }
 
 export function ageBandLabel(band: AgeBand): string {
-  return AGE_BAND_LABELS[band]
+  return AGE_BANDS[band].label
 }
 
 /** 成品预览元信息：年龄带 · 主辅标签 · 字数 · 本机日期（spec §7.3）。 */

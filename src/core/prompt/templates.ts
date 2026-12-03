@@ -1,4 +1,6 @@
 import type { AgeBand, CreativeSeed, GenerationMode, ProtagonistType } from '../contracts/types'
+import { AGE_BANDS } from '../rules/age-bands'
+import { PROTAGONIST_TYPE_LABELS } from '../rules/generation-input'
 import type { ThemeTagName } from '../rules/tags'
 import { formatAvoidList, type AvoidListEntry } from './avoid-list'
 import { renderRetryBlock, type ValidationIssue } from './retry'
@@ -24,19 +26,6 @@ export interface RenderUserMessageInput {
   readonly diagnosis?: readonly ValidationIssue[]
   /** 仅 JSON 解析失败重试时提供。 */
   readonly rawOutputExcerpt?: string
-}
-
-const AGE_BAND_LABEL: Record<AgeBand, string> = {
-  '6-7': '6–7 岁',
-  '8-9': '8–9 岁',
-  '10-12': '10–12 岁',
-  '8-10': '8–10 岁',
-}
-
-/** 主角类型行只渲染人类/动物；`any` 是默认值，不渲染（spec §2）。 */
-const PROTAGONIST_TYPE_LABEL: Partial<Record<ProtagonistType, string>> = {
-  human: '人类',
-  animal: '动物',
 }
 
 const SURPRISE_TAIL = '请按创作宪法写一篇原创故事。只输出 JSON，不要输出代码围栏。'
@@ -66,7 +55,7 @@ function renderBaseMessage(input: RenderUserMessageInput): string {
     const seed = requireSeed(input.seed)
     const direction = input.preferredTags ?? []
     const lines = [
-      `年龄带：${AGE_BAND_LABEL[input.ageBand]}`,
+      `年龄带：${AGE_BANDS[input.ageBand].label}`,
       input.regenerate ? '模式：换一篇（随机惊喜）' : '模式：随机惊喜',
       ...renderProtagonistTypeLine(input.protagonistType),
       '创作种子（必须使用）：',
@@ -92,7 +81,7 @@ function renderBaseMessage(input: RenderUserMessageInput): string {
 
   if (!input.regenerate) {
     return [
-      `年龄带：${AGE_BAND_LABEL[input.ageBand]}`,
+      `年龄带：${AGE_BANDS[input.ageBand].label}`,
       '模式：灵感',
       `灵感（原文）：${inspiration}`,
       INSPIRATION_TAIL,
@@ -100,7 +89,7 @@ function renderBaseMessage(input: RenderUserMessageInput): string {
   }
 
   return [
-    `年龄带：${AGE_BAND_LABEL[input.ageBand]}`,
+    `年龄带：${AGE_BANDS[input.ageBand].label}`,
     '模式：换一篇（同一灵感）',
     `灵感（原文）：${inspiration}`,
     REGENERATE_INSPIRATION_REQUIREMENT,
@@ -114,15 +103,30 @@ function renderBaseMessage(input: RenderUserMessageInput): string {
  * 默认 `any` 与未传时不产生该行，避免噪音。灵感模式不经过这里。
  */
 function renderProtagonistTypeLine(protagonistType: ProtagonistType | undefined): string[] {
-  const label = protagonistType === undefined ? undefined : PROTAGONIST_TYPE_LABEL[protagonistType]
-  return label === undefined ? [] : [`主角类型：${label}`]
+  if (protagonistType === undefined || protagonistType === 'any') {
+    return []
+  }
+  return [`主角类型：${PROTAGONIST_TYPE_LABELS[protagonistType]}`]
 }
 
+/** 方向软提示的行首；文档一致性测试从这里取短语（spec §2）。 */
+export const DIRECTION_LINE_PREFIX = '倾向主题（尽量涉及，不强制）：'
+
 /** 8–9 显式选到偏难方向时追加的强制具体化支架（spec §2 分带附款）。 */
-const AGE_8_9_SCAFFOLDS: Partial<Record<ThemeTagName, string>> = {
+export const AGE_8_9_SCAFFOLDS: Partial<Record<ThemeTagName, string>> = {
   失去: '具体化支架（8–9·失去）：只写丢失心爱之物或宠物离开，不写死亡。',
   身份与归属: '具体化支架（8–9·身份与归属）：只写转学第一天、新班级等具体情境。',
 }
+
+/** 三种避免清单表头（spec §2）；文档一致性测试据此锁定 §3 的变体说明。 */
+export const AVOID_LIST_HEADERS = {
+  surprise:
+    '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同；ending_form 不得与最近一篇相同）：',
+  surpriseWithDirection:
+    '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；ending_form 不得与最近一篇相同）：',
+  inspiration:
+    '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同，除非灵感明确指定；ending_form 不得与最近一篇相同）：',
+} as const
 
 /**
  * 方向软提示（spec §2）：除主标签外的所选渲染为「倾向主题」行；
@@ -136,7 +140,7 @@ function renderDirectionSection(
   const lines: string[] = []
   const others = direction.filter((tag) => tag !== mainTag)
   if (others.length > 0) {
-    lines.push(`倾向主题（尽量涉及，不强制）：${others.join('、')}`)
+    lines.push(`${DIRECTION_LINE_PREFIX}${others.join('、')}`)
   }
   if (ageBand === '8-9') {
     for (const tag of direction) {
@@ -162,9 +166,9 @@ function renderAvoidListSection(
   const header =
     mode === 'surprise'
       ? hasDirection
-        ? '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；ending_form 不得与最近一篇相同）：'
-        : '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同；ending_form 不得与最近一篇相同）：'
-      : '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同，除非灵感明确指定；ending_form 不得与最近一篇相同）：'
+        ? AVOID_LIST_HEADERS.surpriseWithDirection
+        : AVOID_LIST_HEADERS.surprise
+      : AVOID_LIST_HEADERS.inspiration
 
   return [header, ...body.split('\n')]
 }
