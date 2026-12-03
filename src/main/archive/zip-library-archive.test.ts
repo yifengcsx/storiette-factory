@@ -261,6 +261,7 @@ describe('exportToFile（spec §2.6 导出范围与清单）', () => {
 
     // 插图条目按 scene_index 命名，原 fileName（cover.png）不进入包布局。
     const storyB = manifest.stories.find((story) => story['id'] === 'story-b')
+    expect(storyB?.['age_band']).toBe('8-10')
     expect(storyB?.['illustrations']).toEqual([
       {
         scene_index: 0,
@@ -554,6 +555,42 @@ describe('importFromFile（spec §2.6 导入语义）', () => {
     expect(readFileSync(join(root, 'illustrations', 'story-b', '0.png'))).toEqual(JPG_BYTES)
     // 导入临时目录用后即删。
     expect(readdirSync(join(root, 'tmp'))).toEqual([])
+  })
+
+  it('导入四种年龄带（含旧 8-10）并原样落库', async () => {
+    const ageBands = ['6-7', '8-9', '10-12', '8-10'] as const
+    const zipPath = join(root, 'incoming.zip')
+    const stories = ageBands.map((ageBand, index) => {
+      const id = `story-${ageBand}`
+      return manifestStory({
+        id,
+        age_band: ageBand,
+        illustrations: [
+          {
+            scene_index: 0,
+            after_paragraph: 1,
+            description: '雪地里的松鼠',
+            file: `images/${id}/0.png`,
+          },
+        ],
+      })
+    })
+    await writeZipFile(zipPath, [
+      { name: 'manifest.json', data: manifestOf(stories) },
+      ...ageBands.map((ageBand) => ({
+        name: `images/story-${ageBand}/0.png`,
+        data: PNG_BYTES,
+      })),
+    ])
+
+    const summary = await archive.importFromFile(zipPath)
+
+    expect(summary).toEqual({ imported: 4, skipped: 0, failed: 0, warnings: [] })
+    const stored = await repository.listAllForExport()
+    const byAgeBand = new Map(stored.map((record) => [record.story.ageBand, record.story.id]))
+    for (const ageBand of ageBands) {
+      expect(byAgeBand.get(ageBand)).toBe(`story-${ageBand}`)
+    }
   })
 
   it('重复导入同一包：全部 skipped，文件不变化', async () => {

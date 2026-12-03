@@ -231,6 +231,16 @@ describe('parseManifestStory（必需字段与形状）', () => {
     expect(parseManifestStory(manifestStory({ id: 'a/b' })).ok).toBe(false)
   })
 
+  it('age_band 接受 6-7 / 8-9 / 10-12 / 8-10 四值', () => {
+    for (const ageBand of ['6-7', '8-9', '10-12', '8-10'] as const) {
+      const result = parseManifestStory(manifestStory({ age_band: ageBand }))
+      expect(result.ok, ageBand).toBe(true)
+      if (result.ok) {
+        expect(result.story.ageBand).toBe(ageBand)
+      }
+    }
+  })
+
   it('age_band / mode 非法 → 该篇失败', () => {
     expect(parseManifestStory(manifestStory({ age_band: '9-12' })).ok).toBe(false)
     expect(parseManifestStory(manifestStory({ mode: 'other' })).ok).toBe(false)
