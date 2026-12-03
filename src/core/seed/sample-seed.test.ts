@@ -496,9 +496,17 @@ describe('主角类型过滤（spec §3）', () => {
   it('与主题方向、年龄带、最近剔除独立：同 RNG 下只有角色随类型变化', () => {
     // 8–9 + 显式方向：主标签 2 次 rng，角色/场景/物件各 1 次。
     const values = [0.9, 0.5, 0.5, 0.5, 0.5]
-    const base = { ageBand: '8-9' as const, recentMainTags: ['机智'], preferredTags: ['勇气', '好奇心'] as const }
+    const base = {
+      ageBand: '8-9' as const,
+      recentMainTags: ['机智'],
+      preferredTags: ['勇气', '好奇心'] as const,
+    }
 
-    const any = sampleSeed({ ...base, preferredTags: [...base.preferredTags], rng: sequenceRng(values) })
+    const any = sampleSeed({
+      ...base,
+      preferredTags: [...base.preferredTags],
+      rng: sequenceRng(values),
+    })
     const human = sampleSeed({
       ...base,
       preferredTags: [...base.preferredTags],

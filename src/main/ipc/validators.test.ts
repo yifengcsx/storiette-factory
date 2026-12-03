@@ -208,9 +208,11 @@ describe('story:generate 主角类型校验（v1.1 票 17）', () => {
   })
 
   it('缺省不携带 protagonistType（服务端默认 any）', () => {
-    expect(
-      validateInvokePayload('story:generate', { ageBand: '6-7', mode: 'surprise' }),
-    ).toEqual({ ageBand: '6-7', mode: 'surprise', regenerate: false })
+    expect(validateInvokePayload('story:generate', { ageBand: '6-7', mode: 'surprise' })).toEqual({
+      ageBand: '6-7',
+      mode: 'surprise',
+      regenerate: false,
+    })
   })
 
   it('拒绝非法主角类型，错误列出三值', () => {

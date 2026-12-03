@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ANIMAL_CHARACTER_POOL, CHARACTER_POOL, HUMAN_CHARACTER_POOL } from '../seed/pools'
-import {
-  createHarness,
-  rawStoryJson,
-  recordEvents,
-  waitForTerminal,
-} from './test-support'
+import { createHarness, rawStoryJson, recordEvents, waitForTerminal } from './test-support'
 
 /**
  * v1.1 票 17：主角类型只过滤角色子池（spec §3）。

@@ -113,9 +113,7 @@ describe('normalizeGenerateInput 主角类型', () => {
       ).toBe(protagonistType)
     }
 
-    expect(
-      normalizeGenerateInput({ ageBand: '6-7', mode: 'surprise' }).protagonistType,
-    ).toBe('any')
+    expect(normalizeGenerateInput({ ageBand: '6-7', mode: 'surprise' }).protagonistType).toBe('any')
   })
 
   it('非法值 → E_INVALID_INPUT，错误消息列出三值', () => {
