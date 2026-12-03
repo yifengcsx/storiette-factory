@@ -8,6 +8,7 @@ import type {
 import { toServiceError } from '../contracts/errors'
 import { failureReasonFor } from '../contracts/failure-reason'
 import type { Logger } from '../logging/logger'
+import { sanitizeLogMessage } from '../logging/redact'
 import type { RawStoryScene } from '../validation/types'
 import type { GenerationEvents } from './events'
 import type { GenerationSession, SceneSlot, SessionPhase } from './session'
@@ -131,20 +132,9 @@ export async function runScene(
       elapsedMs: Date.now() - startedAt,
       reason: failureReasonFor('illustration', scene.error),
       code: scene.error.code,
-      message: safeLogMessage(scene.error.message),
+      message: sanitizeLogMessage(scene.error.message),
     })
   }
-}
-
-/** 日志消息二次脱敏：抹掉签名 URL、疑似密钥与换行；不记录提示词（spec §6）。 */
-function safeLogMessage(message: string): string {
-  return message
-    .replace(/https?:\/\/\S+/gi, '[url]')
-    .replace(/sk-[A-Za-z0-9_-]+/g, '[key]')
-    .replace(/bearer\s+[^\s,;"']+/gi, '[key]')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 200)
 }
 
 async function generateImage(

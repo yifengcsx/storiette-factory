@@ -8,6 +8,7 @@ import type {
 } from '@core/contracts/ports'
 import type { ImageExtension, TestResult } from '@core/contracts/types'
 import type { Logger } from '@core/logging/logger'
+import { sanitizeLogMessage } from '@core/logging/redact'
 
 /** spec §5.2：官方 Base URL；仅测试构建由 main 注入覆盖。 */
 export const DEFAULT_IMAGE_BASE_URL = 'https://dashscope.aliyuncs.com/api/v1'
@@ -532,10 +533,10 @@ function readProviderFields(payload: unknown): ProviderFields {
 function providerSummary(fields: ProviderFields): string {
   const parts: string[] = []
   if (fields.code) {
-    parts.push(sanitizeText(fields.code))
+    parts.push(sanitizeLogMessage(fields.code))
   }
   if (fields.message) {
-    parts.push(sanitizeText(fields.message))
+    parts.push(sanitizeLogMessage(fields.message))
   }
   return parts.join('：')
 }
@@ -543,16 +544,6 @@ function providerSummary(fields: ProviderFields): string {
 function appendProvider(base: string, fields: ProviderFields): string {
   const summary = providerSummary(fields)
   return summary.length > 0 ? `${base}：${summary}` : base
-}
-
-/** 去掉签名 URL、疑似密钥与控制字符，并限制长度；用于错误与日志文案。 */
-function sanitizeText(value: string): string {
-  return value
-    .replace(/https?:\/\/\S+/gi, '[url]')
-    .replace(/sk-[A-Za-z0-9_-]+/g, '[key]')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 200)
 }
 
 function httpFailureMessage(status: number, payload: unknown): string {
