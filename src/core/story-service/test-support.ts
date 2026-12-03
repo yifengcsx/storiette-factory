@@ -48,7 +48,7 @@ import { createStoryService, type StoryService } from './story-service'
 const PARAGRAPH =
   '小松鼠在春日森林里走，它捡到一条红围巾，围巾软软的，还带着阳光的味道。它把围巾围在小兔子脖子上，小兔子笑起来，眼睛弯成小月牙。'
 
-/** 6 段正文，CJK 字数在 300–800 硬边界内（测试会校验口径）。 */
+/** 6 段正文，CJK 378 字，落在 6–7 与 8–9 的硬边界内（测试会校验口径）。 */
 export const DEFAULT_PARAGRAPHS: readonly string[] = Array.from(
   { length: 6 },
   (_, index) => `${PARAGRAPH}这是第${['一', '二', '三', '四', '五', '六'][index]}次相遇。`,

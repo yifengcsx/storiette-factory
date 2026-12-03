@@ -34,7 +34,7 @@ function validate(mainTag: string, variant?: 'original' | 'regenerate') {
 }
 
 describe('E2E 故事夹具', () => {
-  it('381 字样文落在 300–800 硬边界内', () => {
+  it('381 字样文落在 6–7/8–9 硬边界内', () => {
     expect(countCjkHan(SAMPLE_PARAGRAPHS.join(''))).toBe(EXPECTED_WORD_COUNT)
   })
 
