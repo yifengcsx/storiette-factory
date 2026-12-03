@@ -118,11 +118,24 @@ function renderProtagonistTypeLine(protagonistType: ProtagonistType | undefined)
   return label === undefined ? [] : [`主角类型：${label}`]
 }
 
+/** 方向软提示的行首；文档一致性测试从这里取短语（spec §2）。 */
+export const DIRECTION_LINE_PREFIX = '倾向主题（尽量涉及，不强制）：'
+
 /** 8–9 显式选到偏难方向时追加的强制具体化支架（spec §2 分带附款）。 */
-const AGE_8_9_SCAFFOLDS: Partial<Record<ThemeTagName, string>> = {
+export const AGE_8_9_SCAFFOLDS: Partial<Record<ThemeTagName, string>> = {
   失去: '具体化支架（8–9·失去）：只写丢失心爱之物或宠物离开，不写死亡。',
   身份与归属: '具体化支架（8–9·身份与归属）：只写转学第一天、新班级等具体情境。',
 }
+
+/** 三种避免清单表头（spec §2）；文档一致性测试据此锁定 §3 的变体说明。 */
+export const AVOID_LIST_HEADERS = {
+  surprise:
+    '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同；ending_form 不得与最近一篇相同）：',
+  surpriseWithDirection:
+    '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；ending_form 不得与最近一篇相同）：',
+  inspiration:
+    '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同，除非灵感明确指定；ending_form 不得与最近一篇相同）：',
+} as const
 
 /**
  * 方向软提示（spec §2）：除主标签外的所选渲染为「倾向主题」行；
@@ -136,7 +149,7 @@ function renderDirectionSection(
   const lines: string[] = []
   const others = direction.filter((tag) => tag !== mainTag)
   if (others.length > 0) {
-    lines.push(`倾向主题（尽量涉及，不强制）：${others.join('、')}`)
+    lines.push(`${DIRECTION_LINE_PREFIX}${others.join('、')}`)
   }
   if (ageBand === '8-9') {
     for (const tag of direction) {
@@ -162,9 +175,9 @@ function renderAvoidListSection(
   const header =
     mode === 'surprise'
       ? hasDirection
-        ? '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；ending_form 不得与最近一篇相同）：'
-        : '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同；ending_form 不得与最近一篇相同）：'
-      : '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同，除非灵感明确指定；ending_form 不得与最近一篇相同）：'
+        ? AVOID_LIST_HEADERS.surpriseWithDirection
+        : AVOID_LIST_HEADERS.surprise
+      : AVOID_LIST_HEADERS.inspiration
 
   return [header, ...body.split('\n')]
 }
