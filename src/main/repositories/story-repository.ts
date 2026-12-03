@@ -132,6 +132,7 @@ export function createStoryRepository(db: Database.Database): StoryRepository {
     FROM story_illustrations WHERE story_id = ? ORDER BY scene_index ASC`,
   )
   const selectStoryExists = db.prepare('SELECT 1 AS present FROM stories WHERE id = ?')
+  const deleteStoryRow = db.prepare('DELETE FROM stories WHERE id = ?')
   const selectSummaries = db.prepare(
     `SELECT s.id, s.title, s.main_tag, s.sub_tags_json, s.word_count, s.created_at,
       (SELECT i.file_name FROM story_illustrations AS i
@@ -270,6 +271,17 @@ export function createStoryRepository(db: Database.Database): StoryRepository {
         return selectStoryExists.get(storyId) !== undefined
       } catch (error) {
         throwDbFailure(error, '故事库读取失败')
+      }
+    },
+
+    async deleteStory(storyId: string): Promise<void> {
+      try {
+        const result = deleteStoryRow.run(storyId)
+        if (result.changes === 0) {
+          throw notFoundError()
+        }
+      } catch (error) {
+        throwDbFailure(error, '故事删除失败')
       }
     },
 
