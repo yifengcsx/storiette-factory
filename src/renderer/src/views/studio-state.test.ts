@@ -6,12 +6,20 @@ import {
   canSkipIllustration,
   countSkippedSlots,
   describeMissingSettings,
+  failureReasonLabel,
   failureStageLabel,
+  formatElapsed,
+  generationSummaryText,
+  illustrationProgress,
+  illustrationProgressText,
   inspirationLength,
+  isSlowTextWait,
   phaseLabel,
   previewMetaText,
   safeServiceMessage,
   skippedSlotsNote,
+  slotElapsedMs,
+  waitObjectLabel,
   type IllustrationSlot,
 } from './studio-state'
 
@@ -174,5 +182,122 @@ describe('previewMetaText / skippedSlotsNote', () => {
   it('有跳过场景才产生标注文案', () => {
     expect(skippedSlotsNote(2)).toBe('2 张插图连续失败已跳过')
     expect(skippedSlotsNote(0)).toBeNull()
+  })
+})
+
+describe('失败原因标签（v1.1 票 12）', () => {
+  it('七种原因各有明确中文标签', () => {
+    expect(failureReasonLabel('timeout')).toBe('等待超时')
+    expect(failureReasonLabel('network')).toBe('网络异常')
+    expect(failureReasonLabel('auth')).toBe('鉴权失败')
+    expect(failureReasonLabel('rate_limit')).toBe('请求过多')
+    expect(failureReasonLabel('validation')).toBe('校验未通过')
+    expect(failureReasonLabel('illustration')).toBe('插图未完成')
+    expect(failureReasonLabel('internal')).toBe('其他问题')
+  })
+})
+
+describe('formatElapsed', () => {
+  it('不足 1 分钟只显示秒，超过 1 分钟显示分与秒', () => {
+    expect(formatElapsed(0)).toBe('0 秒')
+    expect(formatElapsed(999)).toBe('0 秒')
+    expect(formatElapsed(12_000)).toBe('12 秒')
+    expect(formatElapsed(59_999)).toBe('59 秒')
+    expect(formatElapsed(60_000)).toBe('1 分 0 秒')
+    expect(formatElapsed(61_500)).toBe('1 分 1 秒')
+  })
+
+  it('负数按 0 处理，避免时钟回拨显示负值', () => {
+    expect(formatElapsed(-5_000)).toBe('0 秒')
+  })
+})
+
+describe('等待对象与 60 秒安抚', () => {
+  it('generating 等文本接口；validating/rewriting 等校验；illustrating 等插图', () => {
+    expect(waitObjectLabel('generating')).toBe('正在等待文本接口')
+    expect(waitObjectLabel('validating')).toBe('正在校验故事')
+    expect(waitObjectLabel('rewriting')).toBe('正在校验故事')
+    expect(waitObjectLabel('illustrating')).toBe('正在生成插图')
+  })
+
+  it('文本等待满 60 秒才显示安抚；插图阶段不显示', () => {
+    expect(isSlowTextWait('generating', 59_999)).toBe(false)
+    expect(isSlowTextWait('generating', 60_000)).toBe(true)
+    expect(isSlowTextWait('validating', 60_000)).toBe(true)
+    expect(isSlowTextWait('illustrating', 120_000)).toBe(false)
+  })
+})
+
+describe('生成中摘要', () => {
+  it('随机惊喜显示年龄带＋模式，不再写「由模型自选题材」', () => {
+    expect(generationSummaryText({ ageBand: '6-7', mode: 'surprise' })).toBe('6–7 岁 · 随机惊喜')
+    expect(generationSummaryText({ ageBand: '6-7', mode: 'surprise' })).not.toContain(
+      '由模型自选题材',
+    )
+  })
+
+  it('灵感模式附灵感原文', () => {
+    expect(
+      generationSummaryText({ ageBand: '8-10', mode: 'inspiration', inspiration: '一条红围巾' }),
+    ).toBe('8–10 岁 · 灵感：一条红围巾')
+  })
+})
+
+describe('插图槽位进度与本地计时（v1.1 票 12）', () => {
+  it('按 ready 计数，skipped 单独统计，总数含全部槽位', () => {
+    const slots: IllustrationSlot[] = [
+      slot(0, 'ready', 1),
+      slot(1, 'skipped', 2),
+      slot(2, 'generating', 1),
+    ]
+    expect(illustrationProgress(slots)).toEqual({ ready: 1, total: 3, skipped: 1 })
+    expect(illustrationProgressText(slots)).toBe('已完成 1/3 张')
+  })
+
+  it('generating 记录本次起点；ready/failed/skipped 冻结本次用时', () => {
+    let slots = applyIllustrationEvent([], { sceneIndex: 0, status: 'pending', attempt: 0 }, 1_000)
+    expect(slots[0]).toEqual({ sceneIndex: 0, status: 'pending', attempt: 0 })
+
+    slots = applyIllustrationEvent(
+      slots,
+      { sceneIndex: 0, status: 'generating', attempt: 1 },
+      2_000,
+    )
+    expect(slots[0]).toMatchObject({ status: 'generating', startedAt: 2_000 })
+
+    slots = applyIllustrationEvent(slots, { sceneIndex: 0, status: 'failed', attempt: 1 }, 5_500)
+    expect(slots[0]).toMatchObject({ status: 'failed', elapsedMs: 3_500 })
+    expect(slots[0]?.startedAt).toBeUndefined()
+
+    // 单张重试：新的 generating 事件重置本次起点，旧用时不再保留。
+    slots = applyIllustrationEvent(
+      slots,
+      { sceneIndex: 0, status: 'generating', attempt: 2 },
+      9_000,
+    )
+    expect(slots[0]).toMatchObject({ status: 'generating', startedAt: 9_000 })
+    expect(slots[0]?.elapsedMs).toBeUndefined()
+
+    slots = applyIllustrationEvent(slots, { sceneIndex: 0, status: 'failed', attempt: 2 }, 11_000)
+    expect(slots[0]).toMatchObject({ status: 'failed', elapsedMs: 2_000 })
+
+    slots = applyIllustrationEvent(slots, { sceneIndex: 0, status: 'skipped', attempt: 2 }, 12_000)
+    expect(slots[0]).toMatchObject({ status: 'skipped', elapsedMs: 2_000 })
+  })
+
+  it('slotElapsedMs：generating 实时推进，终态返回冻结值，pending 为 null', () => {
+    const generating: IllustrationSlot = {
+      sceneIndex: 0,
+      status: 'generating',
+      attempt: 1,
+      startedAt: 1_000,
+    }
+    expect(slotElapsedMs(generating, 6_000)).toBe(5_000)
+
+    const ready: IllustrationSlot = { sceneIndex: 0, status: 'ready', attempt: 1, elapsedMs: 3_500 }
+    expect(slotElapsedMs(ready, 99_000)).toBe(3_500)
+
+    const pending: IllustrationSlot = { sceneIndex: 0, status: 'pending', attempt: 0 }
+    expect(slotElapsedMs(pending, 99_000)).toBeNull()
   })
 })

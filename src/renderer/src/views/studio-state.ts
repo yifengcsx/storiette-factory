@@ -1,4 +1,11 @@
-import type { AgeBand, FailureStage, GenerationPhase, IllustrationStatus } from '@core/contracts'
+import type {
+  AgeBand,
+  FailureReason,
+  FailureStage,
+  GenerationMode,
+  GenerationPhase,
+  IllustrationStatus,
+} from '@core/contracts'
 import { formatLocalDate } from '@core/contracts/dates'
 
 /**
@@ -16,6 +23,51 @@ const PHASE_LABELS: Record<GenerationPhase, string> = {
 /** spec §3：`rewriting` 是 `validating` 的子状态，不新增顶层状态。 */
 export function phaseLabel(phase: GenerationPhase): string {
   return PHASE_LABELS[phase]
+}
+
+/** 生成中「在等什么」（spec §5）：文本等待与校验等待分开说明。 */
+const WAIT_OBJECT_LABELS: Record<GenerationPhase, string> = {
+  generating: '正在等待文本接口',
+  validating: '正在校验故事',
+  rewriting: '正在校验故事',
+  illustrating: '正在生成插图',
+}
+
+export function waitObjectLabel(phase: GenerationPhase): string {
+  return WAIT_OBJECT_LABELS[phase]
+}
+
+/** 文本等待超过 60 秒时安抚用户；插图阶段不适用（spec §5）。 */
+export const SLOW_TEXT_WAIT_MS = 60_000
+export const SLOW_TEXT_WAIT_MESSAGE = '响应较慢，仍在等待；可以继续等待或取消'
+
+export function isSlowTextWait(phase: GenerationPhase, elapsedMs: number): boolean {
+  return phase !== 'illustrating' && elapsedMs >= SLOW_TEXT_WAIT_MS
+}
+
+/** 毫秒 → 中文可读耗时（如 `42 秒`、`1 分 5 秒`）；负值按 0 处理。 */
+export function formatElapsed(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000))
+  if (totalSeconds < 60) {
+    return `${totalSeconds} 秒`
+  }
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes} 分 ${seconds} 秒`
+}
+
+/** 生成中摘要：年龄带＋模式（方向/主角类型由后续票扩展，本票只留清晰接口）。 */
+export function generationSummaryText(input: {
+  ageBand: AgeBand
+  mode: GenerationMode
+  inspiration?: string | null
+}): string {
+  const band = ageBandLabel(input.ageBand)
+  if (input.mode === 'surprise') {
+    return `${band} · 随机惊喜`
+  }
+  const inspiration = input.inspiration?.trim() ?? ''
+  return inspiration.length > 0 ? `${band} · 灵感：${inspiration}` : `${band} · 灵感创作`
 }
 
 /** spec §7.3：灵感 trim 后 ≤100 字；字数按 Unicode 码点计，与长度软提示口径一致。 */
@@ -49,6 +101,10 @@ export interface IllustrationSlot {
   status: IllustrationStatus
   attempt: number
   message?: string
+  /** 渲染层本地计时：本次尝试的起点（毫秒）；仅 `generating` 持有。 */
+  startedAt?: number
+  /** 渲染层本地计时：ready/failed/skipped 时冻结的本次用时（毫秒）。 */
+  elapsedMs?: number
 }
 
 export interface IllustrationEventPayload {
@@ -61,11 +117,16 @@ export interface IllustrationEventPayload {
 /**
  * 按 `sceneIndex` upsert 槽位并保持场景顺序。调用方负责 generationId 过滤，
  * 组件内用 generationId + sceneIndex 双键，避免旧会话事件写进新会话。
+ *
+ * 传入 `now` 时同时维护本地计时：`generating` 记录本次起点（单张重试会重置），
+ * ready/failed/skipped 冻结本次用时；不传 `now` 时保持纯状态语义。
  */
 export function applyIllustrationEvent(
   slots: readonly IllustrationSlot[],
   payload: IllustrationEventPayload,
+  now?: number,
 ): IllustrationSlot[] {
+  const existing = slots.find((slot) => slot.sceneIndex === payload.sceneIndex)
   const next = slots.filter((slot) => slot.sceneIndex !== payload.sceneIndex)
   const updated: IllustrationSlot = {
     sceneIndex: payload.sceneIndex,
@@ -75,8 +136,51 @@ export function applyIllustrationEvent(
   if (payload.message !== undefined) {
     updated.message = payload.message
   }
+  if (now !== undefined) {
+    if (payload.status === 'generating') {
+      updated.startedAt = now
+    } else if (
+      payload.status === 'ready' ||
+      payload.status === 'failed' ||
+      payload.status === 'skipped'
+    ) {
+      if (existing?.startedAt !== undefined) {
+        updated.elapsedMs = Math.max(0, now - existing.startedAt)
+      } else if (existing?.elapsedMs !== undefined) {
+        updated.elapsedMs = existing.elapsedMs
+      }
+    }
+  }
   next.push(updated)
   return next.sort((left, right) => left.sceneIndex - right.sceneIndex)
+}
+
+/** 槽位当前应显示的本地用时：生成中实时推进，终态返回冻结值，排队中为 null。 */
+export function slotElapsedMs(slot: IllustrationSlot, now: number): number | null {
+  if (slot.status === 'generating' && slot.startedAt !== undefined) {
+    return Math.max(0, now - slot.startedAt)
+  }
+  return slot.elapsedMs ?? null
+}
+
+export interface IllustrationProgress {
+  ready: number
+  total: number
+  skipped: number
+}
+
+/** 顶部进度按 ready 计数；skipped 单独统计，不混入已完成。 */
+export function illustrationProgress(slots: readonly IllustrationSlot[]): IllustrationProgress {
+  return {
+    ready: slots.filter((slot) => slot.status === 'ready').length,
+    total: slots.length,
+    skipped: slots.filter((slot) => slot.status === 'skipped').length,
+  }
+}
+
+export function illustrationProgressText(slots: readonly IllustrationSlot[]): string {
+  const progress = illustrationProgress(slots)
+  return `已完成 ${progress.ready}/${progress.total} 张`
 }
 
 export function countSkippedSlots(slots: readonly IllustrationSlot[]): number {
@@ -111,6 +215,21 @@ const FAILURE_STAGE_LABELS: Record<FailureStage, string> = {
 /** 失败态显示阶段（spec §7.3）：文本 / 校验 / 插图。 */
 export function failureStageLabel(stage: FailureStage): string {
   return FAILURE_STAGE_LABELS[stage]
+}
+
+/** 失败原因中文标签（spec §5）：失败屏以标签为主，消息仍走脱敏。 */
+const FAILURE_REASON_LABELS: Record<FailureReason, string> = {
+  timeout: '等待超时',
+  network: '网络异常',
+  auth: '鉴权失败',
+  rate_limit: '请求过多',
+  validation: '校验未通过',
+  illustration: '插图未完成',
+  internal: '其他问题',
+}
+
+export function failureReasonLabel(reason: FailureReason): string {
+  return FAILURE_REASON_LABELS[reason]
 }
 
 const MISSING_SETTING_LABELS: Record<string, string> = {
