@@ -3,6 +3,7 @@ import type { GenerationEvent } from '../contracts/types'
 import { ERROR_CODES, serviceError } from '../contracts/errors'
 import {
   createHarness,
+  DEFAULT_SCENES,
   deferred,
   generatedImage,
   makeRawStory,
@@ -252,6 +253,63 @@ describe('失败诊断（v1.1 票 12：reason 与本次运行耗时）', () => {
     expect(entry).toMatchObject({
       level: 'error',
       context: { generationId, stage: 'text', reason: 'timeout', elapsedMs: 0 },
+    })
+  })
+
+  it('story.illustration.failed 日志带 reason/code/message，且消息脱敏不含 URL、密钥与提示词', async () => {
+    const harness = createHarness({
+      imageResponder: () => {
+        throw serviceError(
+          ERROR_CODES.illustrationFailed,
+          '网络错误 https://signed.example.com/a.png?token=sk-live-abc123',
+        )
+      },
+    })
+    const recorder = recordEvents(harness.service)
+    const { generationId } = await harness.service.generate(INPUT)
+    await waitForTerminal(recorder, generationId)
+
+    const entries = harness.logger.entries.filter(
+      (candidate) => candidate.event === 'story.illustration.failed',
+    )
+    expect(entries).toHaveLength(DEFAULT_SCENES.length)
+    for (const entry of entries) {
+      expect(entry.level).toBe('warn')
+      expect(entry.context).toMatchObject({
+        generationId,
+        reason: 'illustration',
+        code: 'E_ILLUSTRATION_FAILED',
+      })
+      expect(typeof entry.context?.['message']).toBe('string')
+    }
+
+    const serialized = JSON.stringify(entries)
+    expect(serialized).not.toContain('https://')
+    expect(serialized).not.toContain('sk-live')
+    expect(serialized).not.toContain('水彩画面柔和')
+    expect(serialized).not.toContain(DEFAULT_SCENES[0]!.description)
+  })
+
+  it('插图错误本身带明确传输原因时，story.illustration.failed 按该原因归因', async () => {
+    const harness = createHarness({
+      imageResponder: () => {
+        throw serviceError(ERROR_CODES.illustrationFailed, '提交图像任务超时', {
+          reason: 'timeout',
+        })
+      },
+    })
+    const recorder = recordEvents(harness.service)
+    const { generationId } = await harness.service.generate(INPUT)
+    await waitForTerminal(recorder, generationId)
+
+    const entry = harness.logger.entries.find(
+      (candidate) => candidate.event === 'story.illustration.failed',
+    )
+    expect(entry?.context).toMatchObject({
+      generationId,
+      reason: 'timeout',
+      code: 'E_ILLUSTRATION_FAILED',
+      message: '提交图像任务超时',
     })
   })
 })
