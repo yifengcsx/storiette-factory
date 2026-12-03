@@ -1088,6 +1088,32 @@ describe('DashScope 图像客户端', () => {
     expect(server.requests.filter((request) => request.path.startsWith('/files/'))).toHaveLength(0)
   })
 
+  it('testImage 提示词为中性/人类示例，不把动物外观写死', async () => {
+    const server = await stub((request, response) => {
+      if (request.method === 'POST') {
+        sendJson(response, 200, { output: { task_id: 'task-test-image-human' } })
+        return
+      }
+      if (request.path === '/api/v1/tasks/task-test-image-human') {
+        sendJson(response, 200, taskSucceeded(`http://${request.headers.host}/files/test.png`))
+        return
+      }
+      sendJson(response, 404, { code: 'NotFound' })
+    })
+
+    const client = createImageClient({ baseUrl: `${server.baseUrl}/api/v1`, sleep: async () => {} })
+    await client.testImage({ apiKey: API_KEY, acknowledgeCost: true })
+
+    const submits = server.requests.filter((request) => request.method === 'POST')
+    const body = JSON.parse(submits[0]?.body ?? '{}')
+    const prompt: string = body.input.messages[0].content[0].text
+
+    // v1.1 票 17：测试连接先验证人类主角的绘本风，动物外观不再是默认。
+    expect(prompt).toContain('儿童绘本水彩插画')
+    expect(prompt).toContain('小孩')
+    expect(prompt).not.toContain('小松鼠')
+  })
+
   it('testImage 任务失败返回 ok:false 与脱敏消息，不抛异常', async () => {
     const server = await stub((request, response) => {
       if (request.method === 'POST') {
