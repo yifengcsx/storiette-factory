@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_PREFERRED_TAGS, parsePreferredTags, parseProtagonistType } from './generation-input'
+import {
+  MAX_PREFERRED_TAGS,
+  parsePreferredTags,
+  parseProtagonistType,
+  PROTAGONIST_TYPE_LABELS,
+} from './generation-input'
 
 function expectInvalidInput(run: () => unknown, message: string): void {
   try {
@@ -40,6 +45,10 @@ describe('生成入参共享规则', () => {
       expect(parseProtagonistType(type)).toBe(type)
     }
     expect(parseProtagonistType(undefined)).toBeUndefined()
+  })
+
+  it('主角类型标签：三值中文名与 UI 三选、用户消息共用同一份', () => {
+    expect(PROTAGONIST_TYPE_LABELS).toEqual({ any: '不限', human: '人类', animal: '动物' })
   })
 
   it('主角类型：非法值抛 E_INVALID_INPUT 并列出三值', () => {

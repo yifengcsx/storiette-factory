@@ -13,6 +13,13 @@ import { THEME_TAGS, type ThemeTagName } from './tags'
 /** 主题方向最多选 3 个（spec §3）。 */
 export const MAX_PREFERRED_TAGS = 3
 
+/** 主角类型中文标签：用户消息行、创作台三选与摘要共用一份（spec §2、§3）。 */
+export const PROTAGONIST_TYPE_LABELS: Record<ProtagonistType, string> = {
+  any: '不限',
+  human: '人类',
+  animal: '动物',
+}
+
 const THEME_TAG_NAMES = new Set<string>(THEME_TAGS.map((tag) => tag.name))
 /** 随机惊喜的主角类型；默认 `any`（spec §3）。 */
 const PROTAGONIST_TYPES: readonly ProtagonistType[] = ['any', 'human', 'animal']
