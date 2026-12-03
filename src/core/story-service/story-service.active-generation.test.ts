@@ -62,7 +62,9 @@ describe('StoryService.getActiveGeneration（spec §1/§5 恢复查询）', () =
   })
 
   it('validating 阶段查询返回 validating（与 state 事件同步）', async () => {
-    const harness = createHarness({ textResponses: ['{"title":"不完整的故事"}', '{"title":"仍未完"}'] })
+    const harness = createHarness({
+      textResponses: ['{"title":"不完整的故事"}', '{"title":"仍未完"}'],
+    })
     const snapshots = captureOnPhase(harness, ['validating'])
     const recorder = recordEvents(harness.service)
 
@@ -74,7 +76,9 @@ describe('StoryService.getActiveGeneration（spec §1/§5 恢复查询）', () =
 
   it('rewriting 阶段（第二次文本调用在途）查询返回 rewriting', async () => {
     const pending = deferred<string>()
-    const harness = createHarness({ textResponses: ['{"title":"不完整的故事"}', () => pending.promise] })
+    const harness = createHarness({
+      textResponses: ['{"title":"不完整的故事"}', () => pending.promise],
+    })
     const recorder = recordEvents(harness.service)
 
     const { generationId } = await harness.service.generate(INPUT)
