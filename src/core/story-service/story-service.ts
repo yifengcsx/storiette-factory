@@ -135,6 +135,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
           ? sampleSeed({
               ageBand: normalized.ageBand,
               preferredTags: normalized.preferredTags ?? undefined,
+              protagonistType: normalized.protagonistType,
               recentMainTags: recent.map((entry) => entry.mainTag),
               rng: random,
             })
@@ -157,6 +158,8 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       ageBand: normalized.ageBand,
       mode: normalized.mode,
       regenerate: normalized.regenerate,
+      // 主角类型只影响采样、不落库；日志留一份便于审计（spec §3）。
+      protagonistType: normalized.protagonistType,
     })
 
     const task = runTextStage(session, { diagnosis: [] })

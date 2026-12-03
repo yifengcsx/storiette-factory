@@ -12,6 +12,7 @@ import type {
   ImageTestInput,
   PrintMode,
   PrintRunInput,
+  ProtagonistType,
   ReaderFontSize,
   SettingsPatch,
   StoryIdInput,
@@ -35,6 +36,8 @@ const GENERATION_AGE_BANDS: readonly AgeBand[] = ['6-7', '8-9', '10-12']
 const THEME_TAG_NAMES = new Set<string>(THEME_TAGS.map((tag) => tag.name))
 const MAX_PREFERRED_TAGS = 3
 const MODES: readonly GenerationMode[] = ['surprise', 'inspiration']
+/** 随机惊喜的主角类型；默认 `any`（spec §3）。 */
+const PROTAGONIST_TYPES: readonly ProtagonistType[] = ['any', 'human', 'animal']
 const PRINT_MODES: readonly PrintMode[] = ['system', 'pdf']
 const FONT_SIZES: readonly ReaderFontSize[] = ['s', 'm', 'l']
 
@@ -81,7 +84,7 @@ function validateGenerate(payload: unknown): GenerateInput {
   const record = asRecord(payload, '生成参数')
   assertKnownKeys(
     record,
-    ['ageBand', 'mode', 'inspiration', 'preferredTags', 'regenerate'],
+    ['ageBand', 'mode', 'inspiration', 'preferredTags', 'protagonistType', 'regenerate'],
     '故事生成参数',
   )
 
@@ -117,13 +120,28 @@ function validateGenerate(payload: unknown): GenerateInput {
     throw invalidInput('灵感必须是字符串')
   }
 
-  // 方向先校验形状（两种模式都拒绝非法值），但只有随机惊喜透传到 service。
+  // 方向与主角类型先校验形状（两种模式都拒绝非法值），但只有随机惊喜透传到 service。
   const preferredTags = validatePreferredTags(record['preferredTags'])
   if (mode === 'surprise' && preferredTags !== null) {
     input.preferredTags = preferredTags
   }
+  const protagonistType = validateProtagonistType(record['protagonistType'])
+  if (mode === 'surprise' && protagonistType !== null) {
+    input.protagonistType = protagonistType
+  }
 
   return input
+}
+
+/** 主角类型：三值缺省 `null`（service 默认 any）；其他值拒绝。 */
+function validateProtagonistType(value: unknown): ProtagonistType | null {
+  if (value === undefined) {
+    return null
+  }
+  if (typeof value !== 'string' || !(PROTAGONIST_TYPES as readonly string[]).includes(value)) {
+    throw invalidInput('主角类型只能是 any、human 或 animal')
+  }
+  return value as ProtagonistType
 }
 
 /** 方向：去重后 1–3 个合法主题标签；空数组视为无方向。 */
