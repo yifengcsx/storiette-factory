@@ -16,12 +16,14 @@ import { connectCdp, evaluate, waitFor } from '../lib/cdp.mjs'
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const KEEP = process.argv.includes('--keep')
 
-/** 与 spec §6.2 的独立快照，不从源码导入，避免同义反复。 */
+/** 与 v1.1 spec §1 的独立快照（17 个 invoke + 事件），不从源码导入，避免同义反复。 */
 const EXPECTED_METHODS = [
   'buildPrintDocument',
   'cancelGeneration',
+  'deleteStory',
   'exportLibrary',
   'generate',
+  'getActiveGeneration',
   'getSettings',
   'importLibrary',
   'listStories',
