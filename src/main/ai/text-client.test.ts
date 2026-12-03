@@ -189,7 +189,7 @@ describe('TextClient.complete 网络、超时与取消', () => {
     expect(error.details).toEqual({ reason: 'network' })
   })
 
-  it('超时使用注入的短超时，映射为网络错误并标记 timeout', async () => {
+  it('超时使用注入的短超时，文案为「等待超时」并标记 timeout', async () => {
     const stub = await startStub(() => {
       // 故意不响应，等待客户端超时
     })
@@ -197,7 +197,7 @@ describe('TextClient.complete 网络、超时与取消', () => {
     const error = await rejection(createTextClient({ timeoutMs: 40 }).complete(requestFor(stub)))
 
     expect(error.code).toBe('E_TEXT_API')
-    expect(error.message).toBe('网络错误')
+    expect(error.message).toBe('等待超时')
     expect(error.details).toEqual({ reason: 'timeout', timeoutMs: 40 })
   })
 

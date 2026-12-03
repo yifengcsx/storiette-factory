@@ -12,6 +12,7 @@ import type {
 } from '../contracts/ports'
 import type {
   BuildPrintDocumentInput,
+  FailureReason,
   GenerateInput,
   GenerationEvent,
   GenerationIdInput,
@@ -138,6 +139,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
         config,
         seed,
         avoidList: normalized.regenerate ? bridgeAvoidList(recent) : [],
+        runStartedAt: deps.clock.now().getTime(),
       })
       currentSession = session
     } finally {
@@ -395,7 +397,8 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       failSession(
         session,
         'illustration',
-        serviceError(ERROR_CODES.illustrationFailed, '没有可用的插图，故事未保存'),
+        explicitSceneError(session.scenes) ??
+          serviceError(ERROR_CODES.illustrationFailed, '没有可用的插图，故事未保存'),
       )
       return
     }
@@ -466,6 +469,8 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
         : undefined
     // 诊断保留到下一次校验失败再覆盖；text 阶段失败时仍可回溯（ADR-0001 失败不落库）。
     session.failureStage = undefined
+    // 本次运行起点：每次重试重新计时；单张插图重试/跳过不经过这里。
+    session.runStartedAt = deps.clock.now().getTime()
 
     if (stage === 'illustration') {
       moveToPhase(session, 'illustrating')
@@ -475,6 +480,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
         }
         scene.status = 'pending'
         scene.message = undefined
+        scene.error = undefined
         emitIllustration(session, scene)
       }
       launchScenes(session)
@@ -534,6 +540,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
 
     scene.status = 'skipped'
     scene.message = undefined
+    scene.error = undefined
     scene.temp = undefined
     emitIllustration(session, scene)
     deps.logger.info('story.illustration.skipped', {
@@ -609,7 +616,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     deps.logger.info('story.phase', {
       generationId: session.id,
       phase,
-      elapsedMs: Date.now() - session.startedAt,
+      elapsedMs: deps.clock.now().getTime() - session.startedAt,
     })
     events.emit({ type: 'state', generationId: session.id, phase })
   }
@@ -650,18 +657,25 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     if (isCancelled(session) || session.phase === 'failed' || session.phase === 'done') {
       return
     }
+    const normalized = toServiceError(error)
+    const reason = failureReasonFor(stage, normalized)
+    const elapsedMs = Math.max(0, deps.clock.now().getTime() - session.runStartedAt)
     session.failureStage = stage
     transition(session, 'failed')
     deps.logger.error('story.failed', {
       generationId: session.id,
       stage,
-      code: error.code,
+      reason,
+      elapsedMs,
+      code: normalized.code,
     })
     events.emit({
       type: 'failed',
       generationId: session.id,
       stage,
-      error: toServiceError(error),
+      reason,
+      elapsedMs,
+      error: normalized,
       canRetry: true,
     })
   }
@@ -720,6 +734,61 @@ function newGenerationId(): string {
 
 function hasJsonParseIssue(issues: readonly ValidationIssue[]): boolean {
   return issues.some((issue) => issue.code === 'JSON_PARSE')
+}
+
+/** 失败原因映射（spec §5）：stage 优先，其次看错误细节里的 reason/status。 */
+function failureReasonFor(
+  stage: 'text' | 'validation' | 'illustration',
+  error: ServiceError,
+): FailureReason {
+  if (stage === 'validation') {
+    return 'validation'
+  }
+
+  const detailReason = detailsField(error.details, 'reason')
+  if (detailReason === 'timeout' || detailReason === 'network') {
+    return detailReason
+  }
+
+  const status = detailsField(error.details, 'status')
+  if (status === 401 || status === 403) {
+    return 'auth'
+  }
+  if (status === 429) {
+    return 'rate_limit'
+  }
+
+  // 插图阶段的其余失败统一归 illustration；文本阶段的 5xx/未知归 internal。
+  return stage === 'illustration' ? 'illustration' : 'internal'
+}
+
+function detailsField(details: unknown, key: string): unknown {
+  if (typeof details !== 'object' || details === null) {
+    return undefined
+  }
+  return (details as Record<string, unknown>)[key]
+}
+
+/**
+ * 整篇插图失败时，若某个场景的原始错误本身带明确的传输原因
+ * （timeout/network/auth/rate_limit），按该错误归因；否则归 illustration。
+ */
+function explicitSceneError(scenes: readonly SceneSlot[]): ServiceError | null {
+  for (const scene of scenes) {
+    const error = scene.error
+    if (error === undefined) {
+      continue
+    }
+    const reason = detailsField(error.details, 'reason')
+    if (reason === 'timeout' || reason === 'network') {
+      return error
+    }
+    const status = detailsField(error.details, 'status')
+    if (status === 401 || status === 403 || status === 429) {
+      return error
+    }
+  }
+  return null
 }
 
 /** 状态可能在 await 期间被取消；用函数查询避免 TS 对已收窄类型的误判。 */
