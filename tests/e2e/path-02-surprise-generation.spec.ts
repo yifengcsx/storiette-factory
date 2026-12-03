@@ -12,7 +12,9 @@ import {
 } from './fixtures'
 import {
   EXPECTED_LONG_WORD_COUNT,
+  EXPECTED_WORD_COUNT,
   LONG_PARAGRAPHS,
+  SAMPLE_PARAGRAPHS,
   ageBandFromUserMessage,
   parseSeedFromUserMessage,
 } from './story-fixture'
@@ -132,8 +134,14 @@ test('路径 2b：8–9 与 10–12 的年龄带选择、生成输入与加长�
   await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
   await expect(page.getByTestId('story-title')).toBeVisible()
 
-  const firstMessage = stub.textRequests[0]?.userMessage ?? ''
+  const firstRequest = stub.textRequests[0]
+  const firstMessage = firstRequest?.userMessage ?? ''
   expect(ageBandFromUserMessage(firstMessage)).toBe('8-9')
+  // v1.1 系统提示词随请求下发，不再有全局 300–800 硬边界。
+  expect(firstRequest?.systemMessage).toContain('为 6–12 岁')
+  expect(firstRequest?.systemMessage).toContain('【七之一、分带附款】')
+  expect(firstRequest?.systemMessage).toContain('8–9 岁：目标 400–600 字，硬边界 300–650 字')
+  expect(firstRequest?.systemMessage).not.toContain('300–800')
   const seed = parseSeedFromUserMessage(firstMessage)
   expect(seed).not.toBeNull()
   expect(THEME_TAGS.map((tag) => tag.name)).toContain(seed?.mainTag ?? '')
@@ -142,6 +150,11 @@ test('路径 2b：8–9 与 10–12 的年龄带选择、生成输入与加长�
   expect(OBJECT_POOL).toContain(seed?.object ?? '')
   expect(['失去', '身份与归属']).not.toContain(seed?.mainTag ?? '')
 
+  // 8–9 仍用 381 字样张（落在 300–650 硬边界内）。
+  const shortStory = stub.stories[0]
+  expect(shortStory?.paragraphs).toEqual([...SAMPLE_PARAGRAPHS])
+  expect(countCjkHan(shortStory?.paragraphs.join('') ?? '')).toBe(EXPECTED_WORD_COUNT)
+
   // 10–12：用户消息带 10–12 标签，stub 返回 531 字加长夹具并通过硬校验。
   await page.getByTestId('back-to-input').click()
   await page.getByTestId('age-band').filter({ hasText: '10–12 岁' }).click()
@@ -149,10 +162,15 @@ test('路径 2b：8–9 与 10–12 的年龄带选择、生成输入与加长�
   await expect(page.getByTestId('studio-preview')).toBeVisible({ timeout: 60_000 })
   await expect(page.getByTestId('story-title')).toBeVisible()
 
-  const secondMessage = stub.textRequests[1]?.userMessage ?? ''
+  const secondRequest = stub.textRequests[1]
+  const secondMessage = secondRequest?.userMessage ?? ''
   expect(ageBandFromUserMessage(secondMessage)).toBe('10-12')
+  expect(secondRequest?.systemMessage).toContain('10–12 岁：目标 600–850 字，硬边界 500–900 字')
   const longSeed = parseSeedFromUserMessage(secondMessage)
   expect(THEME_TAGS.map((tag) => tag.name)).toContain(longSeed?.mainTag ?? '')
+  expect(CHARACTER_POOL).toContain(longSeed?.character ?? '')
+  expect(SCENE_POOL).toContain(longSeed?.scene ?? '')
+  expect(OBJECT_POOL).toContain(longSeed?.object ?? '')
 
   const longStory = stub.stories[1]
   expect(longStory?.paragraphs).toEqual([...LONG_PARAGRAPHS])
