@@ -121,6 +121,40 @@ describe('preferred_tags（spec §4 方向字段）', () => {
   })
 })
 
+describe('新旧包互通（spec §4：格式版本保持 1、未知字段忽略）', () => {
+  it('v1.0 旧包（app_version 1.0.0、无 preferred_tags、含 8–10）可读且方向为 null', () => {
+    const oldStory = manifestStory({ age_band: '8-10' })
+
+    expect(parseManifest({ ...manifest([oldStory]), app_version: '1.0.0' }).ok).toBe(true)
+    const parsed = parseManifestStory(oldStory)
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) {
+      expect(parsed.story.ageBand).toBe('8-10')
+      expect(parsed.story.preferredTags).toBeNull()
+    }
+  })
+
+  it('v1.1 新包（10–12、方向、未来未知字段）在旧读法下保留已知字段并忽略未知字段', () => {
+    const newStory = manifestStory({
+      age_band: '10-12',
+      preferred_tags: ['公平'],
+      protagonist_type: 'human',
+      future_story_field: { nested: true },
+    })
+
+    expect(parseManifest({ ...manifest([newStory]), future_top_level: 'ignored' }).ok).toBe(true)
+    const parsed = parseManifestStory(newStory)
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) {
+      expect(parsed.story.ageBand).toBe('10-12')
+      expect(parsed.story.preferredTags).toEqual(['公平'])
+      expect(Object.keys(parsed.story)).not.toContain('protagonist_type')
+      expect(Object.keys(parsed.story)).not.toContain('future_story_field')
+    }
+    expect(MANIFEST_FORMAT_VERSION).toBe(1)
+  })
+})
+
 describe('parseManifestStory（必需字段与形状）', () => {
   it('映射为 StoryRecord 并重算 word_count（忽略清单值 999）', () => {
     const result = parseManifestStory(manifestStory())
