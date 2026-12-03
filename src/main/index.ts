@@ -6,12 +6,12 @@ import type { Logger } from '@core/logging/logger'
 import { createSettingsService } from '@core/settings/settings-service'
 import { createStoryService, type StoryService } from '@core/story-service/story-service'
 import { createImageClient } from './ai/image-client'
-import { createTextClient } from './ai/text-client'
 import { applyDockIcon, resolveAppIconPath } from './app-icon'
 import {
   DEFAULT_QUIT_CANCEL_TIMEOUT_MS,
   createBeforeQuitHandler,
   createGenerationTracker,
+  createMainTextClients,
   openDatabaseOrExit,
   resolveTestHooks,
   scheduleSweepAfterShow,
@@ -179,7 +179,8 @@ if (hasSingleInstanceLock) {
       const storyRepository = createStoryRepository(db)
       const illustrationStore = createIllustrationStore({ rootDir: userDataPath, logger })
       const cipher = createSecretCipher(safeStorage)
-      const textClient = createTextClient({ logger })
+      // 故事生成 180 秒、测试连接 30 秒，两个实例不共用超时（spec §6）。
+      const { story: storyTextClient, test: testTextClient } = createMainTextClients({ logger })
       const imageClient = createImageClient({
         logger,
         ...(testHooks.imageBaseUrl === null ? {} : { baseUrl: testHooks.imageBaseUrl }),
@@ -187,7 +188,7 @@ if (hasSingleInstanceLock) {
       const settingsService = createSettingsService({
         store: settingsStore,
         cipher,
-        textClient,
+        textClient: testTextClient,
         imageClient,
         clock: systemClock,
         logger,
@@ -200,7 +201,7 @@ if (hasSingleInstanceLock) {
         logger,
       })
       const storyService = createStoryService({
-        textClient,
+        textClient: storyTextClient,
         imageClient,
         repository: storyRepository,
         settingsStore,
