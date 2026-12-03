@@ -1,7 +1,7 @@
 # 02 系统打印与导出 PDF 逐页对比
 
 Type: task
-Status: open
+Status: claimed
 Blocked by: 01
 Label: wayfinder:task
 
