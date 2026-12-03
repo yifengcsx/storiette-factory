@@ -148,6 +148,8 @@ describe('生成会话跟踪', () => {
       type: 'failed',
       generationId: 'gen-1',
       stage: 'text',
+      reason: 'network',
+      elapsedMs: 1_000,
       error: { code: 'E_TEXT_API', message: '网络错误' },
       canRetry: true,
     })

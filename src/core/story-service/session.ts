@@ -1,5 +1,6 @@
 import type { TempIllustration } from '../contracts/ports'
 import { ERROR_CODES, serviceError } from '../contracts/errors'
+import type { ServiceError } from '../contracts/errors'
 import type {
   AgeBand,
   FailureStage,
@@ -41,6 +42,8 @@ export interface SceneSlot {
   attempt: number
   temp?: TempIllustration
   message?: string
+  /** 内部：最后一次失败的结构化错误，仅用于整篇失败归因；不进事件。 */
+  error?: ServiceError
 }
 
 export type SessionPhase = GenerationPhase | 'done' | 'failed' | 'cancelled'
@@ -69,8 +72,14 @@ export interface GenerationSession {
   scenes: SceneSlot[]
   /** 文本客户端调用次数；日志与测试口径。 */
   textCalls: number
-  /** 会话创建时刻（毫秒），仅用于日志耗时。 */
+  /** 会话创建时刻（毫秒），仅用于日志耗时；与本次运行起点一致。 */
   startedAt: number
+  /**
+   * 本次运行起点（毫秒，注入时钟）：首次生成创建会话时设定，
+   * 每次 `retryGeneration` 开始时重置；单张插图重试/跳过不重置。
+   * `failed.elapsedMs` 与 `story.failed` 都从这里起算（spec §5）。
+   */
+  runStartedAt: number
   controller: AbortController
   /** 在途的文本/插图任务；取消时先等它们停产再删临时目录。 */
   inFlight: Set<Promise<unknown>>
@@ -99,6 +108,8 @@ export interface CreateSessionInput {
   config: StoryConfigSnapshot
   seed: Seed | null
   avoidList: StoryDigest[]
+  /** 注入时钟的当前毫秒；会话创建即本次运行起点。 */
+  runStartedAt: number
 }
 
 export function createSession(params: CreateSessionInput): GenerationSession {
@@ -114,7 +125,8 @@ export function createSession(params: CreateSessionInput): GenerationSession {
     lastRawOutput: null,
     scenes: [],
     textCalls: 0,
-    startedAt: Date.now(),
+    startedAt: params.runStartedAt,
+    runStartedAt: params.runStartedAt,
     controller: new AbortController(),
     inFlight: new Set(),
     saving: false,

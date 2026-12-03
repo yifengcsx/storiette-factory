@@ -308,6 +308,41 @@ describe('约束与级联', () => {
   })
 })
 
+describe('deleteStory', () => {
+  it('删除故事行并级联删除插图行，其他故事不受影响', async () => {
+    await seedTwoStories()
+
+    await repository.deleteStory('story-a')
+
+    expect(await repository.exists('story-a')).toBe(false)
+    expect(await repository.exists('story-b')).toBe(true)
+    expect(db.prepare('SELECT story_id FROM story_illustrations ORDER BY story_id').all()).toEqual([
+      { story_id: 'story-b' },
+    ])
+    expect((await repository.list({})).map((summary) => summary.id)).toEqual(['story-b'])
+    await expect(repository.load('story-a')).rejects.toMatchObject({ code: 'E_NOT_FOUND' })
+  })
+
+  it('未知 id 抛 E_NOT_FOUND，不误删其他故事', async () => {
+    await seedTwoStories()
+
+    await expect(repository.deleteStory('story-missing')).rejects.toMatchObject({
+      code: 'E_NOT_FOUND',
+      message: '故事不存在',
+    })
+    expect((await repository.list({})).map((summary) => summary.id)).toEqual(['story-b', 'story-a'])
+  })
+
+  it('重复删除同一 id 第二次抛 E_NOT_FOUND', async () => {
+    await repository.insertStory(makeStory(), [makeIllustration()])
+
+    await repository.deleteStory('story-a')
+    await expect(repository.deleteStory('story-a')).rejects.toMatchObject({
+      code: 'E_NOT_FOUND',
+    })
+  })
+})
+
 describe('错误语义', () => {
   it('load 未知 id 抛 E_NOT_FOUND', async () => {
     await expect(repository.load('story-missing')).rejects.toMatchObject({

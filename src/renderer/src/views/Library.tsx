@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { StorySummary } from '@core/contracts'
 import { THEME_TAGS } from '@core/rules/tags'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { IpcCallError, call } from '../lib/ipc'
 import {
+  deleteErrorText,
   libraryErrorText,
   resolveLibraryEmptyState,
   toggleTagSelection,
@@ -35,6 +37,14 @@ export function Library(props: LibraryProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<LibraryErrorText | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [pendingDelete, setPendingDelete] = useState<StorySummary | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<{ storyId: string; text: string } | null>(null)
+  /** 删除成功后的重新拉取落地时，把焦点移回书架标题（空态移到主按钮）。 */
+  const focusAfterReloadRef = useRef(false)
+  const [focusRequest, setFocusRequest] = useState(0)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const emptyPrimaryRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -49,6 +59,10 @@ export function Library(props: LibraryProps) {
         }
         setStories(list)
         setLoading(false)
+        if (focusAfterReloadRef.current) {
+          focusAfterReloadRef.current = false
+          setFocusRequest((request) => request + 1)
+        }
       })
       .catch((caught: unknown) => {
         if (cancelled) {
@@ -62,6 +76,53 @@ export function Library(props: LibraryProps) {
       cancelled = true
     }
   }, [libraryVersion, selectedTag, reloadKey])
+
+  // 删除成功、列表重新拉取完成后移动焦点；只在 focusRequest 变化时执行。
+  useEffect(() => {
+    if (focusRequest === 0 || stories === null) {
+      return
+    }
+    if (resolveLibraryEmptyState(stories.length, selectedTag) === 'empty-library') {
+      emptyPrimaryRef.current?.focus()
+    } else {
+      titleRef.current?.focus()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅响应一次删除后的聚焦请求
+  }, [focusRequest])
+
+  const requestDelete = (story: StorySummary): void => {
+    setDeleteError(null)
+    setPendingDelete(story)
+  }
+
+  const cancelDelete = (): void => {
+    if (!deleting) {
+      setPendingDelete(null)
+    }
+  }
+
+  const confirmDelete = async (): Promise<void> => {
+    const target = pendingDelete
+    if (target === null || deleting) {
+      return
+    }
+    setDeleting(true)
+    try {
+      await call(() => window.storiette.deleteStory({ storyId: target.id }))
+      setDeleting(false)
+      setPendingDelete(null)
+      setDeleteError(null)
+      focusAfterReloadRef.current = true
+      setReloadKey((key) => key + 1)
+    } catch (caught) {
+      setDeleting(false)
+      setPendingDelete(null)
+      setDeleteError({
+        storyId: target.id,
+        text: deleteErrorText(caught instanceof IpcCallError ? caught.code : null),
+      })
+    }
+  }
 
   const emptyState = stories === null ? null : resolveLibraryEmptyState(stories.length, selectedTag)
   const updating = loading && stories !== null
@@ -88,7 +149,14 @@ export function Library(props: LibraryProps) {
 
       <main className="mx-auto w-full max-w-[1080px] px-7 pb-36">
         <div className="mb-4 flex items-baseline gap-3">
-          <h1 className="font-story text-2xl text-ink">书架</h1>
+          <h1
+            ref={titleRef}
+            tabIndex={-1}
+            data-testid="library-title"
+            className="font-story text-2xl text-ink focus:outline-none"
+          >
+            书架
+          </h1>
           <span role="status" aria-live="polite" className="text-xs text-muted">
             {countText}
           </span>
@@ -144,6 +212,7 @@ export function Library(props: LibraryProps) {
             <h2 className="text-base font-semibold text-ink">书架还空着</h2>
             <p className="mt-1.5 text-sm text-muted">写下第一篇故事，让它住进书架吧。</p>
             <button
+              ref={emptyPrimaryRef}
               type="button"
               data-testid="write-first-story"
               onClick={onCreateStory}
@@ -175,7 +244,13 @@ export function Library(props: LibraryProps) {
           >
             <div className="story-grid">
               {stories.map((story) => (
-                <StoryCard key={story.id} story={story} onOpen={onOpenStory} />
+                <StoryCard
+                  key={story.id}
+                  story={story}
+                  deleteError={deleteError?.storyId === story.id ? deleteError.text : null}
+                  onOpen={onOpenStory}
+                  onDelete={requestDelete}
+                />
               ))}
             </div>
           </div>
@@ -190,44 +265,88 @@ export function Library(props: LibraryProps) {
       >
         ＋ 写新故事
       </button>
+
+      {pendingDelete !== null ? (
+        <ConfirmDialog
+          title={`删除《${pendingDelete.title}》？`}
+          cancelLabel="取消"
+          confirmLabel={deleting ? '正在删除…' : '删除'}
+          busy={deleting}
+          tone="danger"
+          testId="delete-confirm"
+          cancelTestId="delete-cancel"
+          confirmTestId="delete-confirm-button"
+          onCancel={cancelDelete}
+          onConfirm={() => void confirmDelete()}
+        >
+          <p>删除后不可恢复，插图会一并删除。</p>
+          <p className="mt-1.5 text-xs">{toStoryCard(pendingDelete).metaText}</p>
+        </ConfirmDialog>
+      ) : null}
     </div>
   )
 }
 
 interface StoryCardProps {
   story: StorySummary
+  deleteError: string | null
   onOpen(storyId: string): void
+  onDelete(story: StorySummary): void
 }
 
-function StoryCard({ story, onOpen }: StoryCardProps) {
+function StoryCard({ story, deleteError, onOpen, onDelete }: StoryCardProps) {
   const card = toStoryCard(story)
 
   return (
-    <button
-      type="button"
-      data-testid="story-card"
-      onClick={() => onOpen(card.id)}
-      className="group flex w-full flex-col overflow-hidden rounded-xl border border-line bg-card text-left shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-    >
-      <StoryCover url={card.coverUrl} title={card.title} />
-      <div className="flex flex-1 flex-col gap-2 px-3.5 py-3">
-        <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-ink">{card.title}</h3>
-        <div className="flex flex-wrap gap-1">
-          <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent">
-            {card.mainTag}
-          </span>
-          {card.subTags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted"
-            >
-              {tag}
+    <div className="group relative">
+      <button
+        type="button"
+        data-testid="story-card"
+        onClick={() => onOpen(card.id)}
+        className="flex w-full flex-col overflow-hidden rounded-xl border border-line bg-card text-left shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <StoryCover url={card.coverUrl} title={card.title} />
+        <div className="flex flex-1 flex-col gap-2 px-3.5 py-3">
+          <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-ink">{card.title}</h3>
+          <div className="flex flex-wrap gap-1">
+            <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent">
+              {card.mainTag}
             </span>
-          ))}
+            {card.subTags.map((tag) => (
+              <span
+                key={tag}
+                className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted"
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+          <p className="mt-auto pt-1 text-[11px] tabular-nums text-muted">{card.metaText}</p>
         </div>
-        <p className="mt-auto pt-1 text-[11px] tabular-nums text-muted">{card.metaText}</p>
-      </div>
-    </button>
+      </button>
+
+      {/* 与打开卡片的主按钮是兄弟节点：不嵌套按钮，不触发展开故事。 */}
+      <button
+        type="button"
+        data-testid="story-delete"
+        aria-label={`删除《${card.title}》`}
+        title="删除"
+        onClick={() => onDelete(story)}
+        className="absolute right-2 top-2 z-10 rounded-full border border-line bg-card px-2 py-1 text-xs text-muted opacity-0 shadow-sm transition-opacity hover:border-[#a4432f] hover:text-[#a4432f] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent group-hover:opacity-100 group-focus-within:opacity-100"
+      >
+        删除
+      </button>
+
+      {deleteError !== null ? (
+        <p
+          role="alert"
+          data-testid="delete-error"
+          className="mt-1.5 rounded-lg border border-[#d6bda6] bg-[#f7eee4] px-2.5 py-1.5 text-xs text-[#7c4a2d]"
+        >
+          {deleteError}
+        </p>
+      ) : null}
+    </div>
   )
 }
 

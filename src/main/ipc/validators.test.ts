@@ -131,6 +131,18 @@ describe('书库读取入参校验', () => {
     expectInvalidInput(() => validateInvokePayload('story:load', { storyId: ' ' }), /storyId/)
   })
 
+  it('story:delete 要求非空 storyId 并 trim', () => {
+    expect(validateInvokePayload('story:delete', { storyId: ' s-1 ' })).toEqual({ storyId: 's-1' })
+    expectInvalidInput(() => validateInvokePayload('story:delete', undefined), /对象/)
+    expectInvalidInput(() => validateInvokePayload('story:delete', {}), /storyId/)
+    expectInvalidInput(() => validateInvokePayload('story:delete', { storyId: '' }), /storyId/)
+    expectInvalidInput(() => validateInvokePayload('story:delete', { storyId: 7 }), /storyId/)
+    expectInvalidInput(
+      () => validateInvokePayload('story:delete', { storyId: 's-1', force: true }),
+      /未知键：force/,
+    )
+  })
+
   it('story:build-print-document 要求 storyId 与布尔 includePinyin', () => {
     expect(
       validateInvokePayload('story:build-print-document', {

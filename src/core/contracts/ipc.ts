@@ -22,7 +22,7 @@ import type {
 } from './types'
 
 /**
- * IPC 契约：15 个 invoke 通道 + 1 个 main → renderer 单向事件（spec §6.2）。
+ * IPC 契约：16 个 invoke 通道 + 1 个 main → renderer 单向事件（spec §6.2）。
  *
  * 键名就是 `window.storiette` 的方法名；preload 白名单与 main 的 handler
  * 必须严格按此表绑定，不得新增通道。
@@ -35,6 +35,7 @@ export const IPC_CHANNELS = {
   cancelGeneration: 'story:cancel-generation',
   listStories: 'story:list',
   loadStory: 'story:load',
+  deleteStory: 'story:delete',
   exportLibrary: 'library:export',
   importLibrary: 'library:import',
   buildPrintDocument: 'story:build-print-document',
@@ -59,6 +60,7 @@ export interface IpcInvokeMap {
   'story:cancel-generation': { input: GenerationIdInput; output: void }
   'story:list': { input: StoryListInput; output: StorySummary[] }
   'story:load': { input: StoryIdInput; output: StoryDetail }
+  'story:delete': { input: StoryIdInput; output: void }
   'library:export': { input: void; output: LibraryExportResult }
   'library:import': { input: void; output: LibraryImportResult }
   'story:build-print-document': { input: BuildPrintDocumentInput; output: PrintDocument }
@@ -75,7 +77,7 @@ export type InvokeOutput<C extends InvokeChannel> = IpcInvokeMap[C]['output']
 /** 跨 IPC 的线格式：失败也走正常返回，不跨 contextBridge 抛自定义错误。 */
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: ServiceError }
 
-/** preload 暴露给渲染进程的完整 API：15 个 invoke 方法 + 事件订阅。 */
+/** preload 暴露给渲染进程的完整 API：16 个 invoke 方法 + 事件订阅。 */
 export interface StorietteApi {
   generate(input: GenerateInput): Promise<IpcResult<InvokeOutput<'story:generate'>>>
   retryGeneration(
@@ -92,6 +94,7 @@ export interface StorietteApi {
   ): Promise<IpcResult<InvokeOutput<'story:cancel-generation'>>>
   listStories(input: StoryListInput): Promise<IpcResult<InvokeOutput<'story:list'>>>
   loadStory(input: StoryIdInput): Promise<IpcResult<InvokeOutput<'story:load'>>>
+  deleteStory(input: StoryIdInput): Promise<IpcResult<InvokeOutput<'story:delete'>>>
   exportLibrary(): Promise<IpcResult<InvokeOutput<'library:export'>>>
   importLibrary(): Promise<IpcResult<InvokeOutput<'library:import'>>>
   buildPrintDocument(

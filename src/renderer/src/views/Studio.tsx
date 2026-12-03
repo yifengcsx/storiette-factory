@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type {
   AgeBand,
+  FailureReason,
   FailureStage,
   GenerateInput,
   GenerationEvent,
@@ -12,6 +13,7 @@ import type {
   StoryImage,
   StorySummary,
 } from '@core/contracts'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { IpcCallError, call } from '../lib/ipc'
 import { PrintDialog } from '../print/PrintDialog'
 import type { PrintOutcome } from '../print/print-flow'
@@ -19,17 +21,26 @@ import {
   AGE_BAND_OPTIONS,
   INSPIRATION_MAX_CHARS,
   SLOT_STATUS_LABELS,
+  SLOW_TEXT_WAIT_MESSAGE,
   applyIllustrationEvent,
   canCreateFromInspiration,
   canSkipIllustration,
   countSkippedSlots,
   describeMissingSettings,
+  failureReasonLabel,
   failureStageLabel,
+  formatElapsed,
+  generationSummaryText,
+  illustrationProgress,
+  illustrationProgressText,
   inspirationLength,
+  isSlowTextWait,
   phaseLabel,
   previewMetaText,
   safeServiceMessage,
   skippedSlotsNote,
+  slotElapsedMs,
+  waitObjectLabel,
   type IllustrationSlot,
 } from './studio-state'
 
@@ -68,6 +79,8 @@ interface StartErrorView {
 
 interface FailureView {
   stage: FailureStage
+  reason: FailureReason
+  elapsedMs: number
   message: string
   missing: string[]
 }
@@ -131,6 +144,9 @@ export function Studio(props: StudioProps) {
   const [printSession, setPrintSession] = useState<PrintSessionView | null>(null)
   const [printLoading, setPrintLoading] = useState(false)
   const [printNotice, setPrintNotice] = useState<string | null>(null)
+  /** 本次运行起点（含重试）；null 表示不在计时。 */
+  const [runStartedAt, setRunStartedAt] = useState<number | null>(null)
+  const [nowMs, setNowMs] = useState(() => Date.now())
 
   const activeRef = useRef<ActiveGeneration | null>(null)
   const slotsRef = useRef<IllustrationSlot[]>([])
@@ -188,11 +204,12 @@ export function Studio(props: StudioProps) {
         setPhase(event.phase)
         return
       case 'illustration':
-        applySlots(applyIllustrationEvent(slotsRef.current, event))
+        applySlots(applyIllustrationEvent(slotsRef.current, event, Date.now()))
         return
       case 'done':
         activeRef.current = null
         setConfirmIntent(null)
+        setRunStartedAt(null)
         setScreen('preview')
         setPreview({
           summary: event.story,
@@ -207,6 +224,8 @@ export function Studio(props: StudioProps) {
         setConfirmIntent(null)
         setFailure({
           stage: event.stage,
+          reason: event.reason,
+          elapsedMs: event.elapsedMs,
           message: safeServiceMessage(event.error.message),
           missing: describeMissingSettings(event.error.details),
         })
@@ -216,6 +235,7 @@ export function Studio(props: StudioProps) {
       case 'cancelled':
         activeRef.current = null
         setConfirmIntent(null)
+        setRunStartedAt(null)
         setPhase('generating')
         setFailure(null)
         setFailureActionError(null)
@@ -231,6 +251,15 @@ export function Studio(props: StudioProps) {
     const unsubscribe = window.storiette.onGenerationEvent((event) => handleEventRef.current(event))
     return unsubscribe
   }, [])
+
+  // 生成中每秒刷新本地已耗时；离开生成态或卸载时清理，避免定时器泄漏。
+  useEffect(() => {
+    if (screen !== 'generating' || runStartedAt === null) {
+      return
+    }
+    const timer = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [screen, runStartedAt])
 
   useEffect(() => {
     let disposed = false
@@ -273,6 +302,9 @@ export function Studio(props: StudioProps) {
     setStarting(true)
     setStartError(null)
     setPrintNotice(null)
+    const startedAt = Date.now()
+    setRunStartedAt(startedAt)
+    setNowMs(startedAt)
 
     try {
       const result = await call(() => window.storiette.generate(input))
@@ -301,6 +333,7 @@ export function Studio(props: StudioProps) {
     } catch (error) {
       startingRef.current = false
       bufferedEventsRef.current = []
+      setRunStartedAt(null)
       if (error instanceof IpcCallError) {
         setStartError({
           message: safeServiceMessage(error.message),
@@ -352,12 +385,14 @@ export function Studio(props: StudioProps) {
         activeRef.current = null
         resetSlotState()
       }
+      setRunStartedAt(null)
     }
   }
 
   const resetToInput = (): void => {
     setScreen('input')
     setPhase('generating')
+    setRunStartedAt(null)
     resetSlotState()
     setFailure(null)
     setFailureActionError(null)
@@ -415,6 +450,10 @@ export function Studio(props: StudioProps) {
     }
     setRetrying(true)
     setFailureActionError(null)
+    // 重试开启新的一次运行：本地计时与后端的本次运行起点同步重置。
+    const startedAt = Date.now()
+    setRunStartedAt(startedAt)
+    setNowMs(startedAt)
     try {
       await call(() => window.storiette.retryGeneration({ generationId: active.id }))
       if (currentFailure.stage === 'illustration') {
@@ -446,6 +485,7 @@ export function Studio(props: StudioProps) {
     }
     setScreen('input')
     setPhase('generating')
+    setRunStartedAt(null)
     setFailure(null)
     setFailureActionError(null)
     setStartError(null)
@@ -584,6 +624,8 @@ export function Studio(props: StudioProps) {
             slotBusy={slotBusy}
             slotErrors={slotErrors}
             leaving={leaving}
+            runStartedAt={runStartedAt}
+            nowMs={nowMs}
             onCancel={() => setConfirmIntent('input')}
             onRetrySlot={(sceneIndex) => void runSlotCommand(sceneIndex, 'retry')}
             onSkipSlot={(sceneIndex) => void runSlotCommand(sceneIndex, 'skip')}
@@ -627,11 +669,20 @@ export function Studio(props: StudioProps) {
 
       {confirmIntent !== null ? (
         <ConfirmDialog
-          intent={confirmIntent}
-          leaving={leaving}
-          onStay={() => setConfirmIntent(null)}
+          title={confirmIntent === 'library' ? '离开创作台？' : '取消本次创作？'}
+          cancelLabel="继续创作"
+          confirmLabel={
+            leaving ? '正在取消…' : confirmIntent === 'library' ? '离开并取消' : '取消本次创作'
+          }
+          busy={leaving}
+          testId="leave-confirm"
+          cancelTestId="confirm-cancel"
+          confirmTestId="confirm-leave"
+          onCancel={() => setConfirmIntent(null)}
           onConfirm={() => void resolveConfirm()}
-        />
+        >
+          <p>进行中的生成会被取消，已生成一半的内容不会保存。</p>
+        </ConfirmDialog>
       ) : null}
 
       {printSession !== null ? (
@@ -806,6 +857,8 @@ interface GeneratingScreenProps {
   slotBusy: ReadonlySet<number>
   slotErrors: Readonly<Record<number, string>>
   leaving: boolean
+  runStartedAt: number | null
+  nowMs: number
   onCancel(): void
   onRetrySlot(sceneIndex: number): void
   onSkipSlot(sceneIndex: number): void
@@ -826,6 +879,8 @@ function progressStepIndex(phase: GenerationPhase): number {
 function GeneratingScreen(props: GeneratingScreenProps) {
   const { active, phase, slots } = props
   const currentStep = progressStepIndex(phase)
+  const elapsedMs = props.runStartedAt === null ? 0 : Math.max(0, props.nowMs - props.runStartedAt)
+  const progress = illustrationProgress(slots)
 
   return (
     <div
@@ -841,11 +896,20 @@ function GeneratingScreen(props: GeneratingScreenProps) {
           {phaseLabel(phase)}
         </h1>
       </div>
-      <p className="mt-2 text-sm text-muted">
-        {active.mode === 'inspiration'
-          ? `灵感：${active.inspiration}`
-          : '随机惊喜：由模型自选题材。'}
+      <p data-testid="studio-summary" className="mt-2 text-sm text-muted">
+        {generationSummaryText(active)}
       </p>
+      <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+        <span data-testid="studio-waiting">{waitObjectLabel(phase)}</span>
+        <span data-testid="studio-elapsed" className="tabular-nums">
+          已用时 {formatElapsed(elapsedMs)}
+        </span>
+      </p>
+      {isSlowTextWait(phase, elapsedMs) ? (
+        <p role="status" data-testid="slow-text-note" className={`mt-3 ${WARNING_BOX}`}>
+          {SLOW_TEXT_WAIT_MESSAGE}
+        </p>
+      ) : null}
       <ol
         aria-hidden="true"
         className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-muted"
@@ -883,19 +947,30 @@ function GeneratingScreen(props: GeneratingScreenProps) {
               准备中…
             </p>
           ) : (
-            <div className="illustration-slots mt-2">
-              {slots.map((slot) => (
-                <SlotCard
-                  key={slot.sceneIndex}
-                  slot={slot}
-                  busy={props.slotBusy.has(slot.sceneIndex)}
-                  error={props.slotErrors[slot.sceneIndex]}
-                  canSkip={canSkipIllustration(slots, slot.sceneIndex)}
-                  onRetry={() => props.onRetrySlot(slot.sceneIndex)}
-                  onSkip={() => props.onSkipSlot(slot.sceneIndex)}
-                />
-              ))}
-            </div>
+            <>
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                <span data-testid="slot-progress" className="tabular-nums">
+                  {illustrationProgressText(slots)}
+                </span>
+                {progress.skipped > 0 ? (
+                  <span data-testid="slot-skipped">已跳过 {progress.skipped} 张</span>
+                ) : null}
+              </p>
+              <div className="illustration-slots mt-2">
+                {slots.map((slot) => (
+                  <SlotCard
+                    key={slot.sceneIndex}
+                    slot={slot}
+                    now={props.nowMs}
+                    busy={props.slotBusy.has(slot.sceneIndex)}
+                    error={props.slotErrors[slot.sceneIndex]}
+                    canSkip={canSkipIllustration(slots, slot.sceneIndex)}
+                    onRetry={() => props.onRetrySlot(slot.sceneIndex)}
+                    onSkip={() => props.onSkipSlot(slot.sceneIndex)}
+                  />
+                ))}
+              </div>
+            </>
           )}
         </section>
       ) : null}
@@ -925,6 +1000,7 @@ const SLOT_TONES: Record<IllustrationStatus, string> = {
 
 function SlotCard({
   slot,
+  now,
   busy,
   error,
   canSkip,
@@ -932,12 +1008,15 @@ function SlotCard({
   onSkip,
 }: {
   slot: IllustrationSlot
+  now: number
   busy: boolean
   error?: string
   canSkip: boolean
   onRetry(): void
   onSkip(): void
 }) {
+  const elapsed = slotElapsedMs(slot, now)
+
   return (
     <article
       data-testid="illustration-slot"
@@ -950,7 +1029,14 @@ function SlotCard({
         <span className="font-medium text-ink">插图 {slot.sceneIndex + 1}</span>
         <span className={SLOT_TONES[slot.status]}>{SLOT_STATUS_LABELS[slot.status]}</span>
       </div>
-      <p className="mt-1 text-[11px] tabular-nums text-muted">第 {slot.attempt} 次</p>
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] tabular-nums text-muted">
+        <span>第 {slot.attempt} 次</span>
+        {elapsed !== null ? (
+          <span data-testid="slot-elapsed">
+            {slot.status === 'generating' ? '已用' : '本次用时'} {formatElapsed(elapsed)}
+          </span>
+        ) : null}
+      </p>
       {slot.status === 'failed' && slot.message !== undefined ? (
         <p data-testid="slot-message" className="mt-1.5 text-xs text-[#8a4b24]">
           {safeServiceMessage(slot.message)}
@@ -1213,6 +1299,17 @@ function FailedScreen(props: FailedScreenProps) {
         </span>
         阶段。
       </p>
+      <p className="mt-1 text-xs text-muted">
+        原因：
+        <span data-testid="failure-reason" className="font-medium text-ink">
+          {failureReasonLabel(failure.reason)}
+        </span>
+        <span aria-hidden="true"> · </span>
+        本次用时
+        <span data-testid="failure-elapsed" className="ml-1 tabular-nums">
+          {formatElapsed(failure.elapsedMs)}
+        </span>
+      </p>
       <p role="alert" data-testid="failure-message" className={`mt-3 ${WARNING_BOX}`}>
         {failure.message}
       </p>
@@ -1258,55 +1355,6 @@ function FailedScreen(props: FailedScreenProps) {
         >
           前往设置
         </button>
-      </div>
-    </div>
-  )
-}
-
-function ConfirmDialog({
-  intent,
-  leaving,
-  onStay,
-  onConfirm,
-}: {
-  intent: ConfirmIntent
-  leaving: boolean
-  onStay(): void
-  onConfirm(): void
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-6">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="studio-confirm-title"
-        data-testid="leave-confirm"
-        className="w-full max-w-sm rounded-2xl border border-line bg-card px-6 py-5 shadow-xl"
-      >
-        <h2 id="studio-confirm-title" className="font-story text-lg text-ink">
-          {intent === 'library' ? '离开创作台？' : '取消本次创作？'}
-        </h2>
-        <p className="mt-2 text-sm text-muted">进行中的生成会被取消，已生成一半的内容不会保存。</p>
-        <div className="mt-5 flex justify-end gap-3">
-          <button
-            type="button"
-            data-testid="confirm-cancel"
-            onClick={onStay}
-            disabled={leaving}
-            className={SECONDARY_BUTTON}
-          >
-            继续创作
-          </button>
-          <button
-            type="button"
-            data-testid="confirm-leave"
-            onClick={onConfirm}
-            disabled={leaving}
-            className={PRIMARY_BUTTON}
-          >
-            {leaving ? '正在取消…' : intent === 'library' ? '离开并取消' : '取消本次创作'}
-          </button>
-        </div>
       </div>
     </div>
   )

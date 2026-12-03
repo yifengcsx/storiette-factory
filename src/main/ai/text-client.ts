@@ -140,7 +140,7 @@ function normalizeFailure(error: unknown, context: FailureContext): ServiceError
     return error
   }
   if (context.timedOut) {
-    return serviceError(ERROR_CODES.textApi, '网络错误', {
+    return serviceError(ERROR_CODES.textApi, '等待超时', {
       reason: 'timeout',
       timeoutMs: context.timeoutMs,
     })
