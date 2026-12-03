@@ -26,7 +26,7 @@ Status: open
 
 ## Decisions so far
 
-（暂无；关闭票后在此追加 gist + 链接）
+- [01 真实端到端冒烟（真实文本＋真实图像）](issues/01-real-e2e-smoke.md)：通过——真实文本/图像测试连接均成功（636ms / 3547ms）；约 58s 生成《纸船转了个圈》并自动入库（3×2048×1536 图、494 CJK 字）；日志/导出包/投影零密钥泄露，约 0.8 元。
 
 ## Not yet specified
 
