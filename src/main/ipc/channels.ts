@@ -21,7 +21,7 @@ import type { PrintTarget } from '../print/print-runner'
 import { validateInvokePayload } from './validators'
 
 /**
- * IPC 装配（spec §6.2 / §6.4）：15 个 invoke 通道的薄 handler。
+ * IPC 装配（spec §6.2 / §6.4）：16 个 invoke 通道的薄 handler。
  *
  * 每个 handler 只做「校验 → 调 service → 错误映射」，不含业务状态；
  * 依赖以结构化接口注入，单测不加载 Electron。
@@ -119,7 +119,7 @@ function errorReason(error: unknown): string {
   return error instanceof Error ? error.name : typeof error
 }
 
-/** 装配 15 个 handler；返回后渲染层即可 invoke。 */
+/** 装配 16 个 handler；返回后渲染层即可 invoke。 */
 export function registerIpcHandlers(options: RegisterIpcOptions): void {
   const { ipcMain, story, settings, dialogs, printRunner, logger } = options
 
@@ -193,6 +193,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     'story:cancel-generation': (input) => story.cancelGeneration(input),
     'story:list': (input) => story.list(input),
     'story:load': (input) => story.load(input),
+    'story:delete': (input) => story.deleteStory(input),
     'library:export': () => exportLibrary(),
     'library:import': () => importLibrary(),
     'story:build-print-document': (input) => story.buildPrintDocument(input),

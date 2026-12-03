@@ -72,6 +72,7 @@ export interface StoryService {
   cancelGeneration(input: GenerationIdInput): Promise<void>
   list(input: StoryListInput): Promise<StorySummary[]>
   load(input: StoryIdInput): Promise<StoryDetail>
+  deleteStory(input: StoryIdInput): Promise<void>
   buildPrintDocument(input: BuildPrintDocumentInput): Promise<PrintDocument>
   exportLibrary(filePath: string): Promise<LibraryExportSummary>
   importLibrary(filePath: string): Promise<LibraryImportSummary>
@@ -547,6 +548,21 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     trackTask(session, task)
   }
 
+  async function deleteStory(input: StoryIdInput): Promise<void> {
+    // 先删库：数据库失败时故事行与插图文件都保留，不产生半删状态。
+    await deps.repository.deleteStory(input.storyId)
+    try {
+      await deps.illustrationStore.deleteFinal(input.storyId)
+    } catch (error) {
+      // 清理失败只记日志，由启动孤儿清扫兜底；不向用户报错。
+      deps.logger.warn('story.delete.cleanup-failed', {
+        storyId: input.storyId,
+        reason: error instanceof Error ? error.name : 'unknown',
+      })
+    }
+    deps.logger.info('story.deleted', { storyId: input.storyId })
+  }
+
   async function cancelGeneration(input: GenerationIdInput): Promise<void> {
     const session = currentSession
     if (session === null || session.id !== input.generationId) {
@@ -704,6 +720,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     cancelGeneration,
     list: (input) => deps.repository.list(input),
     load: (input) => deps.repository.load(input.storyId),
+    deleteStory,
     async buildPrintDocument(input) {
       const detail = await deps.repository.load(input.storyId)
       return projectPrintDocument(detail, input.includePinyin)

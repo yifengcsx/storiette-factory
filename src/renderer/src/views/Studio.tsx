@@ -12,6 +12,7 @@ import type {
   StoryImage,
   StorySummary,
 } from '@core/contracts'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { IpcCallError, call } from '../lib/ipc'
 import { PrintDialog } from '../print/PrintDialog'
 import type { PrintOutcome } from '../print/print-flow'
@@ -656,11 +657,20 @@ export function Studio(props: StudioProps) {
 
       {confirmIntent !== null ? (
         <ConfirmDialog
-          intent={confirmIntent}
-          leaving={leaving}
-          onStay={() => setConfirmIntent(null)}
+          title={confirmIntent === 'library' ? '离开创作台？' : '取消本次创作？'}
+          cancelLabel="继续创作"
+          confirmLabel={
+            leaving ? '正在取消…' : confirmIntent === 'library' ? '离开并取消' : '取消本次创作'
+          }
+          busy={leaving}
+          testId="leave-confirm"
+          cancelTestId="confirm-cancel"
+          confirmTestId="confirm-leave"
+          onCancel={() => setConfirmIntent(null)}
           onConfirm={() => void resolveConfirm()}
-        />
+        >
+          <p>进行中的生成会被取消，已生成一半的内容不会保存。</p>
+        </ConfirmDialog>
       ) : null}
 
       {printSession !== null ? (
@@ -1287,55 +1297,6 @@ function FailedScreen(props: FailedScreenProps) {
         >
           前往设置
         </button>
-      </div>
-    </div>
-  )
-}
-
-function ConfirmDialog({
-  intent,
-  leaving,
-  onStay,
-  onConfirm,
-}: {
-  intent: ConfirmIntent
-  leaving: boolean
-  onStay(): void
-  onConfirm(): void
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-6">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="studio-confirm-title"
-        data-testid="leave-confirm"
-        className="w-full max-w-sm rounded-2xl border border-line bg-card px-6 py-5 shadow-xl"
-      >
-        <h2 id="studio-confirm-title" className="font-story text-lg text-ink">
-          {intent === 'library' ? '离开创作台？' : '取消本次创作？'}
-        </h2>
-        <p className="mt-2 text-sm text-muted">进行中的生成会被取消，已生成一半的内容不会保存。</p>
-        <div className="mt-5 flex justify-end gap-3">
-          <button
-            type="button"
-            data-testid="confirm-cancel"
-            onClick={onStay}
-            disabled={leaving}
-            className={SECONDARY_BUTTON}
-          >
-            继续创作
-          </button>
-          <button
-            type="button"
-            data-testid="confirm-leave"
-            onClick={onConfirm}
-            disabled={leaving}
-            className={PRIMARY_BUTTON}
-          >
-            {leaving ? '正在取消…' : intent === 'library' ? '离开并取消' : '取消本次创作'}
-          </button>
-        </div>
       </div>
     </div>
   )

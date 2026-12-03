@@ -131,6 +131,35 @@ export function makeStorySummary(overrides: Partial<StorySummary> = {}): StorySu
   }
 }
 
+export function makeStoryRecord(overrides: Partial<StoryRecord> = {}): StoryRecord {
+  return {
+    id: 'story-1',
+    createdAt: '2026-12-02T11:00:00.000Z',
+    ageBand: '6-7',
+    mode: 'surprise',
+    inspiration: null,
+    seed: ZERO_RANDOM_SEED,
+    title: '春风里的红围巾',
+    oneLiner: '小松鼠把红围巾送给小兔子，友谊在春风里发芽。',
+    paragraphs: [...DEFAULT_PARAGRAPHS],
+    visualAnchor: '春日森林里的一只小松鼠，围着红围巾，水彩画面柔和',
+    mainTag: '友谊',
+    subTags: ['分享'],
+    endingForm: '物件式',
+    wordCount: DEFAULT_WORD_COUNT,
+    textModel: 'test-model',
+    imageModel: 'wan2.7-image',
+    promptVersion: '1',
+    selfCheck: {
+      scores: { ageFit: 5, aftertaste: 4, childlikeLanguage: 5, structure: 4 },
+      weakest: '',
+      resemblance: '无',
+      adaptationNote: '无',
+    },
+    ...overrides,
+  }
+}
+
 export function makeStoryDetail(overrides: Partial<StoryDetail> = {}): StoryDetail {
   return {
     id: 'story-1',
@@ -282,11 +311,13 @@ export interface FakeRepository extends StoryRepository {
   inserts: RecordedInsert[]
   listQueries: StoryListInput[]
   loadIds: string[]
+  deleteCalls: string[]
   recentCalls: number[]
   recentRows: StoryDigest[]
   listRows: StorySummary[]
   detail: StoryDetail | null
   insertFailure: unknown
+  deleteFailure: unknown
   journal: string[]
 }
 
@@ -304,11 +335,13 @@ export function createFakeRepository(
     inserts,
     listQueries: [],
     loadIds: [],
+    deleteCalls: [],
     recentCalls: [],
     recentRows: options.recentRows ?? [],
     listRows: options.listRows ?? [],
     detail: options.detail === undefined ? makeStoryDetail() : options.detail,
     insertFailure: null,
+    deleteFailure: null,
     journal,
     async insertStory(story, illustrations) {
       journal.push(`insert:${story.id}`)
@@ -331,6 +364,18 @@ export function createFakeRepository(
     async exists(storyId) {
       return inserts.some((insert) => insert.story.id === storyId)
     },
+    async deleteStory(storyId) {
+      this.deleteCalls.push(storyId)
+      journal.push(`delete:${storyId}`)
+      if (this.deleteFailure) {
+        throw this.deleteFailure
+      }
+      const index = inserts.findIndex((insert) => insert.story.id === storyId)
+      if (index < 0) {
+        throw serviceError('E_NOT_FOUND', '故事不存在')
+      }
+      inserts.splice(index, 1)
+    },
     async recent(limit) {
       this.recentCalls.push(limit)
       return this.recentRows.slice(0, limit)
@@ -347,6 +392,7 @@ export interface FakeIllustrationStore extends IllustrationStore {
   deleteFinalCalls: string[]
   deleteGenerationCalls: string[]
   promoteFailure: unknown
+  deleteFinalFailure: unknown
   journal: string[]
 }
 
@@ -357,6 +403,7 @@ export function createFakeIllustrationStore(journal: string[] = []): FakeIllustr
     deleteFinalCalls: [],
     deleteGenerationCalls: [],
     promoteFailure: null,
+    deleteFinalFailure: null,
     journal,
     async saveTemp(input) {
       this.saveTempCalls.push(input)
@@ -384,6 +431,9 @@ export function createFakeIllustrationStore(journal: string[] = []): FakeIllustr
     async deleteFinal(storyId) {
       this.deleteFinalCalls.push(storyId)
       journal.push(`deleteFinal:${storyId}`)
+      if (this.deleteFinalFailure) {
+        throw this.deleteFinalFailure
+      }
     },
     async deleteGeneration(generationId) {
       this.deleteGenerationCalls.push(generationId)
