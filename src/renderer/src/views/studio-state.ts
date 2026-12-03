@@ -6,6 +6,7 @@ import type {
   GenerationMode,
   GenerationPhase,
   IllustrationStatus,
+  ProtagonistType,
 } from '@core/contracts'
 import { formatLocalDate } from '@core/contracts/dates'
 import type { ThemeTagName } from '@core/rules/tags'
@@ -68,16 +69,53 @@ export type GenerationSummaryInput =
       ageBand: AgeBand
       mode: GenerationMode
       inspiration?: string | null
+      /** 随机惊喜的主题方向；非空时摘要附「方向：…」。 */
+      preferredTags?: readonly ThemeTagName[]
+      /** 随机惊喜的主角类型；非 any 时摘要附「主角：…」。 */
+      protagonistType?: ProtagonistType
     }
 
-/** 生成中摘要：年龄带＋模式；恢复的会话只说明仍在进行（spec §5）。 */
+/** 主角类型默认值：不限（spec §3）。 */
+export const PROTAGONIST_TYPE_DEFAULT: ProtagonistType = 'any'
+
+/** 随机惊喜区的三选「不限/人类/动物」；只在随机惊喜路径生效。 */
+export const PROTAGONIST_TYPE_OPTIONS: readonly { value: ProtagonistType; label: string }[] = [
+  { value: 'any', label: '不限' },
+  { value: 'human', label: '人类' },
+  { value: 'animal', label: '动物' },
+]
+
+const PROTAGONIST_TYPE_LABELS: Record<ProtagonistType, string> = {
+  any: '不限',
+  human: '人类',
+  animal: '动物',
+}
+
+export function protagonistTypeLabel(type: ProtagonistType): string {
+  return PROTAGONIST_TYPE_LABELS[type]
+}
+
+/**
+ * 生成中摘要（spec §5）：年龄带＋模式；随机惊喜在非默认选择时附
+ * 「方向：…」与「主角：人类/动物」；灵感模式只显示灵感原文。
+ * 恢复的会话只说明仍在进行。
+ */
 export function generationSummaryText(input: GenerationSummaryInput): string {
   if (input.recovered === true) {
     return RECOVERED_GENERATING_SUMMARY
   }
   const band = ageBandLabel(input.ageBand)
   if (input.mode === 'surprise') {
-    return `${band} · 随机惊喜`
+    const parts = [band, '随机惊喜']
+    const direction = input.preferredTags ?? []
+    if (direction.length > 0) {
+      parts.push(`方向：${direction.join('、')}`)
+    }
+    const protagonist = input.protagonistType ?? PROTAGONIST_TYPE_DEFAULT
+    if (protagonist !== PROTAGONIST_TYPE_DEFAULT) {
+      parts.push(`主角：${protagonistTypeLabel(protagonist)}`)
+    }
+    return parts.join(' · ')
   }
   const inspiration = input.inspiration?.trim() ?? ''
   return inspiration.length > 0 ? `${band} · 灵感：${inspiration}` : `${band} · 灵感创作`

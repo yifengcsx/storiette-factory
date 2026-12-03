@@ -19,6 +19,9 @@ import {
   isSlowTextWait,
   MAX_PREFERRED_TAGS,
   preferredTagsCountLabel,
+  PROTAGONIST_TYPE_DEFAULT,
+  PROTAGONIST_TYPE_OPTIONS,
+  protagonistTypeLabel,
   RECOVERED_GENERATING_SUMMARY,
   recoveryBanner,
   phaseLabel,
@@ -265,6 +268,69 @@ describe('生成中摘要', () => {
     expect(
       generationSummaryText({ ageBand: '8-10', mode: 'inspiration', inspiration: '一条红围巾' }),
     ).toBe('8–10 岁 · 灵感：一条红围巾')
+  })
+
+  it('随机惊喜在非默认选择时附方向与主角类型（spec §5）', () => {
+    expect(
+      generationSummaryText({
+        ageBand: '6-7',
+        mode: 'surprise',
+        preferredTags: ['勇气', '好奇心'],
+      }),
+    ).toBe('6–7 岁 · 随机惊喜 · 方向：勇气、好奇心')
+
+    expect(
+      generationSummaryText({
+        ageBand: '8-9',
+        mode: 'surprise',
+        preferredTags: ['勇气', '好奇心'],
+        protagonistType: 'human',
+      }),
+    ).toBe('8–9 岁 · 随机惊喜 · 方向：勇气、好奇心 · 主角：人类')
+
+    expect(
+      generationSummaryText({ ageBand: '10-12', mode: 'surprise', protagonistType: 'animal' }),
+    ).toBe('10–12 岁 · 随机惊喜 · 主角：动物')
+  })
+
+  it('默认（无方向、any）不追加方向与主角', () => {
+    expect(
+      generationSummaryText({
+        ageBand: '6-7',
+        mode: 'surprise',
+        preferredTags: [],
+        protagonistType: 'any',
+      }),
+    ).toBe('6–7 岁 · 随机惊喜')
+  })
+
+  it('灵感模式不受方向与主角类型影响', () => {
+    expect(
+      generationSummaryText({
+        ageBand: '8-10',
+        mode: 'inspiration',
+        inspiration: '一条红围巾',
+        preferredTags: ['勇气'],
+        protagonistType: 'human',
+      }),
+    ).toBe('8–10 岁 · 灵感：一条红围巾')
+  })
+})
+
+describe('随机惊喜主角类型选项（spec §3）', () => {
+  it('三选：不限/人类/动物，默认不限', () => {
+    expect(PROTAGONIST_TYPE_OPTIONS).toEqual([
+      { value: 'any', label: '不限' },
+      { value: 'human', label: '人类' },
+      { value: 'animal', label: '动物' },
+    ])
+    expect(PROTAGONIST_TYPE_DEFAULT).toBe('any')
+  })
+
+  it('主角类型标签用于摘要与界面', () => {
+    expect(protagonistTypeLabel('any')).toBe('不限')
+    expect(protagonistTypeLabel('human')).toBe('人类')
+    expect(protagonistTypeLabel('animal')).toBe('动物')
   })
 })
 
