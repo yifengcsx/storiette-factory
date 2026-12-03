@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { StorySummary } from '@core/contracts'
 import {
+  deleteErrorText,
   libraryErrorText,
   resolveLibraryEmptyState,
   toggleTagSelection,
@@ -51,6 +52,21 @@ describe('libraryErrorText', () => {
     const text = libraryErrorText(null)
     expect(text.title).toContain('故事库')
     expect(text.detail).toContain('重试')
+  })
+})
+
+describe('deleteErrorText', () => {
+  it('E_DB 显示固定的删除失败文案，并说明故事仍在书架', () => {
+    expect(deleteErrorText('E_DB')).toBe('删除失败：本地故事库暂时不可用，故事仍在书架上。')
+  })
+
+  it('其他错误用安全通用文案，不回显错误码', () => {
+    for (const code of ['E_NOT_FOUND', 'E_INTERNAL', null] as const) {
+      const text = deleteErrorText(code)
+      expect(text).toContain('删除没有完成')
+      expect(text).toContain('故事仍在书架上')
+      expect(text).not.toContain('E_')
+    }
   })
 })
 

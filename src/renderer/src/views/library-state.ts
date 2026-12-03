@@ -52,6 +52,17 @@ export function libraryErrorText(code: ErrorCode | null): LibraryErrorText {
   }
 }
 
+/**
+ * 删除失败的内联文案。E_DB 用固定文案；其余（含 E_NOT_FOUND）收敛为
+ * 安全通用提示。两处都明确「故事仍在书架上」，错误码与路径一律不进界面。
+ */
+export function deleteErrorText(code: ErrorCode | null): string {
+  if (code === 'E_DB') {
+    return '删除失败：本地故事库暂时不可用，故事仍在书架上。'
+  }
+  return '删除没有完成，故事仍在书架上，请稍后重试。'
+}
+
 /** 卡片显示字段；顺序保持后端 `created_at DESC`，前端不重排。 */
 export interface StoryCardView {
   id: string
