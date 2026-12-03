@@ -1,7 +1,7 @@
 # 03 汇总 v1.0.0 发布判定与检查清单
 
 Type: task
-Status: open
+Status: claimed
 Blocked by: 01, 02
 Label: wayfinder:task
 
