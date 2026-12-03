@@ -14,6 +14,7 @@ import type {
   StoryImage,
   StorySummary,
 } from '@core/contracts'
+import { MOTIF_CLUSTERS, type ThemeTagName } from '@core/rules/tags'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { IpcCallError, call } from '../lib/ipc'
 import { PrintDialog } from '../print/PrintDialog'
@@ -39,12 +40,15 @@ import {
   illustrationProgressText,
   inspirationLength,
   isSlowTextWait,
+  MAX_PREFERRED_TAGS,
   phaseLabel,
+  preferredTagsCountLabel,
   previewMetaText,
   recoveryBanner,
   safeServiceMessage,
   skippedSlotsNote,
   slotElapsedMs,
+  togglePreferredTag,
   waitObjectLabel,
   type IllustrationSlot,
   type RecoveryQueryState,
@@ -81,6 +85,8 @@ type ActiveGeneration =
       mode: GenerationMode
       /** trim 后原文；随机惊喜为空串。 */
       inspiration: string
+      /** 本次随机惊喜的主题方向；灵感模式为空数组。 */
+      preferredTags: ThemeTagName[]
     }
   | { source: 'recovered'; id: string }
 
@@ -103,6 +109,8 @@ interface PreviewView {
   detail: StoryDetail | null
   detailError: string | null
   skipped: number
+  /** 本次生成输入快照；供「换一篇」复用方向（恢复会话为 null）。 */
+  input: GenerateInput | null
 }
 
 interface PrintSessionView {
@@ -133,12 +141,29 @@ function codeFromError(error: unknown): string {
   return error instanceof Error ? error.name : 'unknown'
 }
 
+/** 本次生成输入快照（含方向），随成品预览保留供「换一篇」复用；恢复会话没有快照。 */
+function generationInputOf(active: ActiveGeneration): GenerateInput | null {
+  if (active.source === 'recovered') {
+    return null
+  }
+  const input: GenerateInput = { ageBand: active.ageBand, mode: active.mode }
+  if (active.mode === 'inspiration' && active.inspiration.length > 0) {
+    input.inspiration = active.inspiration
+  }
+  if (active.preferredTags.length > 0) {
+    input.preferredTags = [...active.preferredTags]
+  }
+  return input
+}
+
 export function Studio(props: StudioProps) {
   const { onBack, onLibraryChanged, onOpenStory, onOpenSettings } = props
 
   const [screen, setScreen] = useState<StudioScreen>('input')
   const [ageBand, setAgeBand] = useState<AgeBand>('6-7')
   const [inspiration, setInspiration] = useState('')
+  /** 随机惊喜方向：本次创作台会话内保留（换一篇/修改灵感不丢），不跨重启。 */
+  const [preferredTags, setPreferredTags] = useState<ThemeTagName[]>([])
   const [lastMode, setLastMode] = useState<GenerationMode | null>(null)
   const [starting, setStarting] = useState(false)
   const [phase, setPhase] = useState<GenerationPhase>('generating')
@@ -236,6 +261,7 @@ export function Studio(props: StudioProps) {
           detail: null,
           detailError: null,
           skipped: countSkippedSlots(slotsRef.current),
+          input: generationInputOf(active),
         })
         callbacksRef.current.onLibraryChanged()
         void loadPreviewDetail(event.story.id)
@@ -356,6 +382,7 @@ export function Studio(props: StudioProps) {
         ageBand: input.ageBand,
         mode: input.mode,
         inspiration: sourceInspiration,
+        preferredTags: input.preferredTags ?? [],
       }
       activeRef.current = active
       setRecovery(null)
@@ -412,7 +439,19 @@ export function Studio(props: StudioProps) {
     if (starting) {
       return
     }
-    void startGeneration({ ageBand, mode: 'surprise' }, '')
+    const input: GenerateInput = { ageBand, mode: 'surprise' }
+    if (preferredTags.length > 0) {
+      input.preferredTags = [...preferredTags]
+    }
+    void startGeneration(input, '')
+  }
+
+  const toggleDirection = (tag: ThemeTagName): void => {
+    setPreferredTags((current) => togglePreferredTag(current, tag))
+  }
+
+  const clearDirection = (): void => {
+    setPreferredTags([])
   }
 
   const cancelActiveSession = async (): Promise<void> => {
@@ -665,20 +704,30 @@ export function Studio(props: StudioProps) {
   }
 
   const regenerate = (): void => {
-    const detail = preview?.detail
-    if (detail === null || detail === undefined || starting) {
+    const current = preview
+    if (current === null || starting) {
       return
     }
-    const text = detail.mode === 'inspiration' ? (detail.inspiration ?? '').trim() : ''
-    const input: GenerateInput = {
-      ageBand: detail.ageBand,
-      mode: detail.mode,
-      regenerate: true,
+    // 优先复用本次生成输入快照（含方向）；恢复的会话没有快照时退回成品元数据。
+    const snapshot = current.input
+    const detail = current.detail
+    if (snapshot === null && (detail === null || detail === undefined)) {
+      return
     }
-    if (detail.mode === 'inspiration' && text.length > 0) {
-      input.inspiration = text
-    }
-    void startGeneration(input, text)
+    const base: GenerateInput =
+      snapshot !== null
+        ? { ...snapshot, regenerate: true }
+        : {
+            ageBand: (detail as StoryDetail).ageBand,
+            mode: (detail as StoryDetail).mode,
+            regenerate: true,
+            ...((detail as StoryDetail).mode === 'inspiration' &&
+            ((detail as StoryDetail).inspiration ?? '').trim().length > 0
+              ? { inspiration: ((detail as StoryDetail).inspiration ?? '').trim() }
+              : {}),
+          }
+    const text = base.mode === 'inspiration' ? (base.inspiration ?? '').trim() : ''
+    void startGeneration(base, text)
   }
 
   const openPrint = async (): Promise<void> => {
@@ -756,6 +805,9 @@ export function Studio(props: StudioProps) {
             onRetryRecoveryQuery={() => void queryActiveGeneration()}
             onAgeBandChange={changeAgeBand}
             onInspirationChange={setInspiration}
+            preferredTags={preferredTags}
+            onTogglePreferredTag={toggleDirection}
+            onClearPreferredTags={clearDirection}
             onCreateFromInspiration={createFromInspiration}
             onCreateSurprise={createSurprise}
             onOpenSettings={() => callbacksRef.current.onOpenSettings()}
@@ -861,6 +913,9 @@ interface InputScreenProps {
   onRetryRecoveryQuery(): void
   onAgeBandChange(band: AgeBand): void
   onInspirationChange(value: string): void
+  preferredTags: readonly ThemeTagName[]
+  onTogglePreferredTag(tag: ThemeTagName): void
+  onClearPreferredTags(): void
   onCreateFromInspiration(): void
   onCreateSurprise(): void
   onOpenSettings(): void
@@ -983,6 +1038,64 @@ function InputScreen(props: InputScreenProps) {
             : '上次的灵感已为你保留，可修改后重新创作。'}
         </p>
       ) : null}
+
+      <details
+        data-testid="preferred-tags"
+        className="mt-4 rounded-xl border border-line bg-paper px-4 py-3"
+      >
+        <summary
+          data-testid="preferred-tags-summary"
+          className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs text-muted"
+        >
+          <span className="font-medium text-ink">给随机惊喜一点方向（可选）</span>
+          <span data-testid="preferred-tag-count" className="tabular-nums">
+            {preferredTagsCountLabel(props.preferredTags)}
+          </span>
+        </summary>
+        <p className="mt-2 text-[11px] leading-5 text-muted">
+          主标签从所选里抽；其余所选作为「倾向主题」软提示，不强制。只影响随机惊喜。
+        </p>
+        {MOTIF_CLUSTERS.map((cluster) => (
+          <fieldset key={cluster.name} className="mt-3">
+            <legend className="text-[11px] font-medium text-muted">{cluster.name}</legend>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {cluster.tags.map((tag) => {
+                const selected = props.preferredTags.includes(tag)
+                const full = props.preferredTags.length >= MAX_PREFERRED_TAGS && !selected
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    data-testid="preferred-tag"
+                    data-tag={tag}
+                    aria-pressed={selected}
+                    disabled={full || props.starting}
+                    onClick={() => props.onTogglePreferredTag(tag)}
+                    className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                      selected
+                        ? 'border-accent bg-accent/10 text-accent'
+                        : 'border-line text-muted hover:border-ink hover:text-ink'
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
+        ))}
+        {props.preferredTags.length > 0 ? (
+          <button
+            type="button"
+            data-testid="preferred-tags-clear"
+            disabled={props.starting}
+            onClick={props.onClearPreferredTags}
+            className={`mt-3 ${SMALL_BUTTON}`}
+          >
+            清除方向
+          </button>
+        ) : null}
+      </details>
 
       <div className="mt-5 flex flex-wrap gap-3">
         <button
@@ -1444,7 +1557,7 @@ function PreviewScreen(props: PreviewScreenProps) {
               </button>
             </div>
             <p className="mt-3 text-[11px] leading-5 text-muted">
-              换一篇会保留这篇故事，并沿用相同的年龄带与模式。
+              换一篇会保留这篇故事，并沿用相同的年龄带、模式与主题方向（若有）。
             </p>
             {props.printNotice !== null ? (
               <p role="status" className="mt-3 text-xs text-muted">

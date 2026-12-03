@@ -17,6 +17,8 @@ import {
   illustrationProgressText,
   inspirationLength,
   isSlowTextWait,
+  MAX_PREFERRED_TAGS,
+  preferredTagsCountLabel,
   RECOVERED_GENERATING_SUMMARY,
   recoveryBanner,
   phaseLabel,
@@ -24,6 +26,7 @@ import {
   safeServiceMessage,
   skippedSlotsNote,
   slotElapsedMs,
+  togglePreferredTag,
   waitObjectLabel,
   type IllustrationSlot,
 } from './studio-state'
@@ -367,5 +370,29 @@ describe('恢复入口（spec §5：窗口重载后的横幅与摘要）', () =>
     expect(canStartCreation({ query: 'done', hasUnfinishedSession: false })).toBe(true)
     expect(canStartCreation({ query: 'done', hasUnfinishedSession: true })).toBe(false)
     expect(canStartCreation({ query: 'error', hasUnfinishedSession: false })).toBe(true)
+  })
+})
+
+describe('preferredTags 方向选择（spec §3）', () => {
+  it('点 chip 加入、点同一 chip 取消，顺序保持选择顺序', () => {
+    expect(togglePreferredTag([], '勇气')).toEqual(['勇气'])
+    expect(togglePreferredTag(['勇气'], '勇气')).toEqual([])
+    expect(togglePreferredTag(['勇气'], '好奇心')).toEqual(['勇气', '好奇心'])
+    expect(togglePreferredTag(['勇气', '好奇心'], '勇气')).toEqual(['好奇心'])
+  })
+
+  it('最多 3 个：已满时新增无效，已选中的仍可取消', () => {
+    expect(togglePreferredTag(['勇气', '好奇心', '机智'], '分享')).toEqual([
+      '勇气',
+      '好奇心',
+      '机智',
+    ])
+    expect(togglePreferredTag(['勇气', '好奇心', '机智'], '好奇心')).toEqual(['勇气', '机智'])
+  })
+
+  it('计数文案为「已选 n/3」', () => {
+    expect(preferredTagsCountLabel([])).toBe('已选 0/3')
+    expect(preferredTagsCountLabel(['勇气', '好奇心'])).toBe('已选 2/3')
+    expect(MAX_PREFERRED_TAGS).toBe(3)
   })
 })
