@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgeBand } from '../contracts/types'
-import { MOTIF_CLUSTERS, THEME_TAGS } from '../rules/tags'
+import { MOTIF_CLUSTERS, THEME_TAGS, type ThemeTagName } from '../rules/tags'
 import { CHARACTER_POOL, OBJECT_POOL, SCENE_POOL } from './pools'
 import { sampleSeed } from './sample-seed'
 import type { Seed } from './types'
@@ -23,6 +23,7 @@ function sampleMany(
   options: {
     ageBand?: AgeBand
     recentMainTags?: readonly string[]
+    preferredTags?: readonly ThemeTagName[]
     seed?: number
   } = {},
 ): Seed[] {
@@ -31,6 +32,7 @@ function sampleMany(
     sampleSeed({
       ageBand: options.ageBand ?? '6-7',
       recentMainTags: options.recentMainTags ?? [],
+      ...(options.preferredTags === undefined ? {} : { preferredTags: options.preferredTags }),
       rng,
     }),
   )
@@ -79,9 +81,7 @@ function expectShare(
 
 describe('种子结构与随机源契约', () => {
   it('rng 恒为 0 时取首个标签与各池首项', () => {
-    expect(
-      sampleSeed({ ageBand: '6-7', recentMainTags: [], rng: fixedRng(0) }),
-    ).toStrictEqual({
+    expect(sampleSeed({ ageBand: '6-7', recentMainTags: [], rng: fixedRng(0) })).toStrictEqual({
       main_tag: '勇气',
       character: '小松鼠',
       scene: '春日森林',
@@ -90,9 +90,7 @@ describe('种子结构与随机源契约', () => {
   })
 
   it('rng 返回 1 时 clamp 到末项，不产生 undefined', () => {
-    expect(
-      sampleSeed({ ageBand: '6-7', recentMainTags: [], rng: fixedRng(1) }),
-    ).toStrictEqual({
+    expect(sampleSeed({ ageBand: '6-7', recentMainTags: [], rng: fixedRng(1) })).toStrictEqual({
       main_tag: '身份与归属',
       character: '小女孩',
       scene: '山谷',
@@ -315,6 +313,87 @@ describe('全部簇空回退该带可抽池', () => {
   })
 })
 
+describe('主题方向优先（preferredTags）', () => {
+  it('有方向时主标签只从所选均匀抽，覆盖分带排除项（显式选择优先）', () => {
+    const seeds = sampleMany(4_000, {
+      ageBand: '8-9',
+      preferredTags: ['失去', '身份与归属'],
+    })
+    const counts = new Map<string, number>()
+    for (const seed of seeds) {
+      counts.set(seed.main_tag, (counts.get(seed.main_tag) ?? 0) + 1)
+    }
+
+    expect([...counts.keys()].sort()).toEqual(['失去', '身份与归属'].sort())
+    for (const tag of ['失去', '身份与归属']) {
+      const count = counts.get(tag) ?? 0
+      expect(count, tag).toBeGreaterThanOrEqual(seeds.length * 0.42)
+      expect(count, tag).toBeLessThanOrEqual(seeds.length * 0.58)
+    }
+  })
+
+  it('方向优先于年龄带权重：8–9 选社群权重最低的标签也只会命中它', () => {
+    const seeds = sampleMany(1_000, { ageBand: '8-9', preferredTags: ['公平'] })
+
+    expect(new Set(seeds.map((seed) => seed.main_tag))).toEqual(new Set(['公平']))
+  })
+
+  it('先剔除最近 5 篇主标签，剩余所选仍均匀', () => {
+    const seeds = sampleMany(2_000, {
+      ageBand: '6-7',
+      preferredTags: ['勇气', '好奇心', '机智'],
+      recentMainTags: ['勇气', '好奇心'],
+    })
+    const mainTags = new Set(seeds.map((seed) => seed.main_tag))
+
+    expect([...mainTags]).toEqual(['机智'])
+  })
+
+  it('所选全部被最近占用时回退到完整所选，不从其他标签抽', () => {
+    const seeds = sampleMany(2_000, {
+      ageBand: '6-7',
+      preferredTags: ['勇气', '好奇心'],
+      recentMainTags: ['勇气', '好奇心', '机智'],
+    })
+    const mainTags = new Set(seeds.map((seed) => seed.main_tag))
+
+    expect([...mainTags].sort()).toEqual(['勇气', '好奇心'].sort())
+  })
+
+  it('空数组视为无方向：与省略 preferredTags 的抽样结果一致', () => {
+    const values = [0.21, 0.5, 0.5, 0.5]
+    const rngOf = (): (() => number) => {
+      let index = 0
+      return () => values[index++] ?? 0
+    }
+
+    const withEmpty = sampleSeed({
+      ageBand: '8-9',
+      recentMainTags: [],
+      preferredTags: [],
+      rng: rngOf(),
+    })
+    const without = sampleSeed({ ageBand: '8-9', recentMainTags: [], rng: rngOf() })
+
+    expect(withEmpty).toStrictEqual(without)
+  })
+
+  it('RNG 消费顺序仍为 main_tag → character → scene → object', () => {
+    const values = [0.99, 0, 0, 0]
+    let index = 0
+    const rng = (): number => values[index++] ?? 0
+
+    expect(
+      sampleSeed({ ageBand: '6-7', recentMainTags: [], preferredTags: ['勇气', '好奇心'], rng }),
+    ).toStrictEqual({
+      main_tag: '好奇心',
+      character: '小松鼠',
+      scene: '春日森林',
+      object: '围巾',
+    })
+  })
+})
+
 describe('RNG 消费顺序', () => {
   it('main_tag → character → scene → object：固定序列两次采样连续可复现', () => {
     const values = [0.99, 0.99, 0.99, 0.99, 0.99, 0, 0, 0, 0, 0]
@@ -339,14 +418,14 @@ describe('RNG 消费顺序', () => {
   })
 
   it('8–9 的 rng=0.99 落在社群簇且末尾标签跳过排除项', () => {
-    expect(
-      sampleSeed({ ageBand: '8-9', recentMainTags: [], rng: fixedRng(0.99) }).main_tag,
-    ).toBe('合作')
+    expect(sampleSeed({ ageBand: '8-9', recentMainTags: [], rng: fixedRng(0.99) }).main_tag).toBe(
+      '合作',
+    )
   })
 
   it('10–12 的 rng=0.99 落在社群簇末尾标签', () => {
-    expect(
-      sampleSeed({ ageBand: '10-12', recentMainTags: [], rng: fixedRng(0.99) }).main_tag,
-    ).toBe('身份与归属')
+    expect(sampleSeed({ ageBand: '10-12', recentMainTags: [], rng: fixedRng(0.99) }).main_tag).toBe(
+      '身份与归属',
+    )
   })
 })

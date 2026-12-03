@@ -9,6 +9,11 @@ export interface SampleSeedInput {
   ageBand: AgeBand
   /** 最近 5 篇的主标签，按 created_at DESC；重复项去重后剔除。 */
   recentMainTags: readonly string[]
+  /**
+   * 用户选的主题方向（1–3 个，已去重）；非空时主标签只从所选均匀抽，
+   * 年龄带权重与分带排除项都不再生效（显式选择优先，spec §2）。
+   */
+  preferredTags?: readonly ThemeTagName[]
   /** [0, 1)，测试注入确定性序列。 */
   rng: () => number
 }
@@ -91,14 +96,35 @@ function pickMainTag(
 }
 
 /**
+ * 有主题方向时：主标签从所选均匀抽，一次 rng 即可（显式选择优先）。
+ *
+ * 先剔除最近 5 篇主标签；若所选全部被最近占用，回退到完整所选集合，
+ * 不从其他标签抽。8–9 的分带排除项不作用于显式选择。
+ */
+function pickPreferredTag(
+  preferredTags: readonly ThemeTagName[],
+  recentMainTags: readonly string[],
+  rng: () => number,
+): ThemeTagName {
+  const selected = [...new Set(preferredTags)]
+  const recent = new Set(recentMainTags)
+  const available = selected.filter((tag) => !recent.has(tag))
+  return pick(available.length > 0 ? available : selected, rng)
+}
+
+/**
  * spec §2：角色、场景、物件各均匀抽 1 个，不额外排除最近使用项。
  * rng 按 Seed 字段顺序消费：main_tag → character → scene → object。
  */
 export function sampleSeed(input: SampleSeedInput): Seed {
-  const { ageBand, recentMainTags, rng } = input
+  const { ageBand, recentMainTags, preferredTags, rng } = input
+  const direction = preferredTags ?? []
 
   return {
-    main_tag: pickMainTag(ageBand, recentMainTags, rng),
+    main_tag:
+      direction.length > 0
+        ? pickPreferredTag(direction, recentMainTags, rng)
+        : pickMainTag(ageBand, recentMainTags, rng),
     character: pick(CHARACTER_POOL, rng),
     scene: pick(SCENE_POOL, rng),
     object: pick(OBJECT_POOL, rng),

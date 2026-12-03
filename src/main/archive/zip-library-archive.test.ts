@@ -43,6 +43,7 @@ function makeStory(overrides: Partial<StoryRecord> = {}): StoryRecord {
     subTags: ['好奇心'],
     endingForm: '物件式',
     wordCount: 13,
+    preferredTags: null,
     textModel: 'deepseek-v4-flash',
     imageModel: 'wan2.7-image',
     promptVersion: '1',
@@ -497,6 +498,94 @@ function patchEntryNames(buffer: Buffer, pairs: Array<[string, string]>): Buffer
   }
   return Buffer.from(text, 'latin1')
 }
+
+describe('preferred_tags 导出与导入（spec §4）', () => {
+  it('导出仅在有方向时写 preferred_tags，无方向不出现该键', async () => {
+    await seedStory(makeStory({ preferredTags: ['勇气', '好奇心'] }), [makeIllustration()])
+    await seedStory(
+      makeStory({ id: 'story-b', createdAt: '2026-12-02T11:00:00.000Z', preferredTags: null }),
+      [makeIllustration({ storyId: 'story-b', fileName: '0.png' })],
+    )
+    const target = join(root, 'out', 'library.zip')
+    mkdirSync(dirname(target))
+
+    await archive.exportToFile(target)
+
+    const entries = await readZipEntries(target)
+    const manifest = JSON.parse(entries.get('manifest.json')!.toString('utf8')) as {
+      format_version: number
+      stories: Array<Record<string, unknown>>
+    }
+    expect(manifest.format_version).toBe(1)
+    expect(manifest.stories.find((story) => story['id'] === 'story-a')?.['preferred_tags']).toEqual(
+      ['勇气', '好奇心'],
+    )
+    expect(manifest.stories.find((story) => story['id'] === 'story-b')).not.toHaveProperty(
+      'preferred_tags',
+    )
+  })
+
+  it('导入：存在则落库，缺失或 null 导入为 null（旧包兼容）', async () => {
+    const zipPath = join(root, 'incoming.zip')
+    const illustration = (id: string) => [
+      {
+        scene_index: 0,
+        after_paragraph: 1,
+        description: '雪地里的松鼠',
+        file: `images/${id}/0.png`,
+      },
+    ]
+    await writeZipFile(zipPath, [
+      {
+        name: 'manifest.json',
+        data: manifestOf([
+          manifestStory({ id: 'story-a', preferred_tags: ['勇气', '好奇心'] }),
+          manifestStory({
+            id: 'story-b',
+            preferred_tags: null,
+            illustrations: illustration('story-b'),
+          }),
+          manifestStory({ id: 'story-c', illustrations: illustration('story-c') }),
+        ]),
+      },
+      { name: 'images/story-a/0.png', data: PNG_BYTES },
+      { name: 'images/story-b/0.png', data: PNG_BYTES },
+      { name: 'images/story-c/0.png', data: PNG_BYTES },
+    ])
+
+    const summary = await archive.importFromFile(zipPath)
+
+    expect(summary).toEqual({ imported: 3, skipped: 0, failed: 0, warnings: [] })
+    const stories = new Map(
+      (await repository.listAllForExport()).map((record) => [record.story.id, record.story]),
+    )
+    expect(stories.get('story-a')?.preferredTags).toEqual(['勇气', '好奇心'])
+    expect(stories.get('story-b')?.preferredTags).toBeNull()
+    expect(stories.get('story-c')?.preferredTags).toBeNull()
+  })
+
+  it('preferred_tags 形状非法 → 该篇 failed，其他篇继续导入', async () => {
+    const zipPath = join(root, 'incoming.zip')
+    await writeZipFile(zipPath, [
+      {
+        name: 'manifest.json',
+        data: manifestOf([
+          manifestStory({ id: 'story-a' }),
+          manifestStory({ id: 'story-bad', preferred_tags: '勇气' }),
+        ]),
+      },
+      { name: 'images/story-a/0.png', data: PNG_BYTES },
+    ])
+
+    const summary = await archive.importFromFile(zipPath)
+
+    expect(summary.imported).toBe(1)
+    expect(summary.failed).toBe(1)
+    expect(summary.warnings[0]).toContain('story-bad')
+    expect(summary.warnings[0]).toContain('preferred_tags')
+    expect(await repository.exists('story-bad')).toBe(false)
+  })
+})
 
 describe('importFromFile（spec §2.6 导入语义）', () => {
   it('导入新故事、重算字数、保留非枚举标签；导入后 list 可见且清单文件优先于旧值', async () => {

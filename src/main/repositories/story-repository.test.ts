@@ -22,6 +22,7 @@ function makeStory(overrides: Partial<StoryRecord> = {}): StoryRecord {
     subTags: ['友谊', '诚实'],
     endingForm: '物件式',
     wordCount: 420,
+    preferredTags: null,
     textModel: 'deepseek-v4-flash',
     imageModel: 'wan2.7-image',
     promptVersion: '1',
@@ -255,6 +256,37 @@ describe('recent 与 listAllForExport', () => {
       subTags: ['好奇心'],
       selfCheck: makeStory().selfCheck,
     })
+  })
+})
+
+describe('preferred_tags_json（spec §4）', () => {
+  it('带方向的记录写入 JSON 字符串，导出读取原样 round-trip', async () => {
+    await repository.insertStory(makeStory({ preferredTags: ['勇气', '好奇心'] }), [
+      makeIllustration(),
+    ])
+
+    expect(
+      db.prepare('SELECT preferred_tags_json FROM stories WHERE id = ?').get('story-a'),
+    ).toEqual({ preferred_tags_json: '["勇气","好奇心"]' })
+    const records = await repository.listAllForExport()
+    expect(records[0]?.story.preferredTags).toEqual(['勇气', '好奇心'])
+  })
+
+  it('无方向写 NULL，读回 null', async () => {
+    await repository.insertStory(makeStory(), [makeIllustration()])
+
+    expect(
+      db.prepare('SELECT preferred_tags_json FROM stories WHERE id = ?').get('story-a'),
+    ).toEqual({ preferred_tags_json: null })
+    const records = await repository.listAllForExport()
+    expect(records[0]?.story.preferredTags).toBeNull()
+  })
+
+  it('坏 JSON 一律视为 E_DB：导出读取方向列', async () => {
+    await repository.insertStory(makeStory({ preferredTags: ['勇气'] }), [makeIllustration()])
+    db.prepare("UPDATE stories SET preferred_tags_json = 'not-json' WHERE id = ?").run('story-a')
+
+    await expect(repository.listAllForExport()).rejects.toMatchObject({ code: 'E_DB' })
   })
 })
 

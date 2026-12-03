@@ -1,6 +1,7 @@
 import { ERROR_CODES, serviceError } from '@core/contracts/errors'
 import type { ServiceError } from '@core/contracts/errors'
 import type { InvokeChannel, InvokeInput } from '@core/contracts/ipc'
+import { THEME_TAGS, type ThemeTagName } from '@core/rules/tags'
 import type {
   AgeBand,
   BuildPrintDocumentInput,
@@ -30,6 +31,9 @@ export const INSPIRATION_MAX_LENGTH = 100
 
 /** 新生成只允许三个新带；`'8-10'` 仅作旧值读取/导入/展示。 */
 const GENERATION_AGE_BANDS: readonly AgeBand[] = ['6-7', '8-9', '10-12']
+/** 随机惊喜主题方向：25 个主题标签，去重后最多 3 个（spec §3）。 */
+const THEME_TAG_NAMES = new Set<string>(THEME_TAGS.map((tag) => tag.name))
+const MAX_PREFERRED_TAGS = 3
 const MODES: readonly GenerationMode[] = ['surprise', 'inspiration']
 const PRINT_MODES: readonly PrintMode[] = ['system', 'pdf']
 const FONT_SIZES: readonly ReaderFontSize[] = ['s', 'm', 'l']
@@ -75,7 +79,11 @@ function isMode(value: unknown): value is GenerationMode {
 /** `story:generate`：枚举、布尔与灵感 trim 后 1–100 字（灵感模式）。 */
 function validateGenerate(payload: unknown): GenerateInput {
   const record = asRecord(payload, '生成参数')
-  assertKnownKeys(record, ['ageBand', 'mode', 'inspiration', 'regenerate'], '故事生成参数')
+  assertKnownKeys(
+    record,
+    ['ageBand', 'mode', 'inspiration', 'preferredTags', 'regenerate'],
+    '故事生成参数',
+  )
 
   const ageBand = record['ageBand']
   if (!isAgeBand(ageBand)) {
@@ -109,7 +117,36 @@ function validateGenerate(payload: unknown): GenerateInput {
     throw invalidInput('灵感必须是字符串')
   }
 
+  // 方向先校验形状（两种模式都拒绝非法值），但只有随机惊喜透传到 service。
+  const preferredTags = validatePreferredTags(record['preferredTags'])
+  if (mode === 'surprise' && preferredTags !== null) {
+    input.preferredTags = preferredTags
+  }
+
   return input
+}
+
+/** 方向：去重后 1–3 个合法主题标签；空数组视为无方向。 */
+function validatePreferredTags(value: unknown): ThemeTagName[] | null {
+  if (value === undefined) {
+    return null
+  }
+  if (!Array.isArray(value)) {
+    throw invalidInput('主题方向必须是数组')
+  }
+  const tags: ThemeTagName[] = []
+  for (const item of value) {
+    if (typeof item !== 'string' || !THEME_TAG_NAMES.has(item)) {
+      throw invalidInput('主题方向只能从 25 个主题标签里选')
+    }
+    if (!tags.includes(item as ThemeTagName)) {
+      tags.push(item as ThemeTagName)
+    }
+  }
+  if (tags.length > MAX_PREFERRED_TAGS) {
+    throw invalidInput(`主题方向最多选 ${MAX_PREFERRED_TAGS} 个`)
+  }
+  return tags.length === 0 ? null : tags
 }
 
 /** 非空（trim 后）字符串；ID 只去首尾空白，不改变内部。 */

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
@@ -53,7 +53,7 @@ function thrownCode(action: () => unknown): string | undefined {
 }
 
 describe('初始迁移 v1（spec §2.2）', () => {
-  it('建三表与排序索引，且 user_version 最后写为 1', () => {
+  it('建三表与排序索引，且 user_version 最后写为最新版本', () => {
     const db = openDatabase(':memory:')
     runMigrations(db)
 
@@ -67,11 +67,11 @@ describe('初始迁移 v1（spec §2.2）', () => {
       { type: 'table', name: 'stories' },
       { type: 'table', name: 'story_illustrations' },
     ])
-    expect(userVersion(db)).toBe(1)
+    expect(userVersion(db)).toBe(2)
     db.close()
   })
 
-  it('stories 列名、类型、可空与主键逐项对齐 spec §2.1', () => {
+  it('stories 列名、类型、可空与主键逐项对齐 spec §2.1（含 v2 方向列）', () => {
     const db = openDatabase(':memory:')
     runMigrations(db)
 
@@ -101,6 +101,7 @@ describe('初始迁移 v1（spec §2.2）', () => {
       { name: 'image_model', type: 'TEXT', notnull: 1, pk: 0 },
       { name: 'prompt_version', type: 'TEXT', notnull: 1, pk: 0 },
       { name: 'self_check_json', type: 'TEXT', notnull: 1, pk: 0 },
+      { name: 'preferred_tags_json', type: 'TEXT', notnull: 0, pk: 0 },
     ])
     db.close()
   })
@@ -169,8 +170,84 @@ describe('初始迁移 v1（spec §2.2）', () => {
     runMigrations(db)
     runMigrations(db)
 
-    expect(userVersion(db)).toBe(1)
+    expect(userVersion(db)).toBe(2)
     expect(existsSync(`${filePath}.bak-v0`)).toBe(false)
+    db.close()
+  })
+})
+
+describe('迁移 v2：preferred_tags_json（spec §4）', () => {
+  const INSERT_V1_STORY_SQL = `INSERT INTO stories (
+    id, created_at, age_band, mode, title, one_liner, paragraphs_json, visual_anchor,
+    main_tag, sub_tags_json, ending_form, word_count, text_model, image_model,
+    prompt_version, self_check_json
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+
+  function insertV1Story(db: Database.Database): void {
+    db.prepare(INSERT_V1_STORY_SQL).run(
+      'old-story',
+      '2026-12-01T10:00:00.000Z',
+      '8-10',
+      'inspiration',
+      '旧故事',
+      '升级前写入的故事',
+      '["第一段。"]',
+      '旧视觉锚',
+      '友谊',
+      '["分享"]',
+      '物件式',
+      10,
+      'model',
+      'wan2.7-image',
+      '1',
+      '{}',
+    )
+  }
+
+  it('v1 库升级到 v2：新增 nullable 列，旧行 NULL，并先备份 .bak-v1', () => {
+    const dir = makeTempDir()
+    const filePath = join(dir, 'library.db')
+    const db = openDatabase(filePath)
+    runMigrations(db, [MIGRATIONS[0]])
+    insertV1Story(db)
+
+    runMigrations(db)
+
+    expect(userVersion(db)).toBe(2)
+    const column = tableInfo(db, 'stories').find(({ name }) => name === 'preferred_tags_json')
+    expect(column).toMatchObject({ type: 'TEXT', notnull: 0 })
+    expect(
+      db.prepare('SELECT preferred_tags_json FROM stories WHERE id = ?').get('old-story'),
+    ).toEqual({ preferred_tags_json: null })
+
+    const backupPath = `${filePath}.bak-v1`
+    expect(existsSync(backupPath)).toBe(true)
+    const backup = new Database(backupPath, { readonly: true })
+    expect(userVersion(backup)).toBe(1)
+    expect(
+      backup
+        .prepare(
+          "SELECT COUNT(*) AS count FROM pragma_table_info('stories') WHERE name = 'preferred_tags_json'",
+        )
+        .get(),
+    ).toEqual({ count: 0 })
+    expect(backup.prepare('SELECT title FROM stories WHERE id = ?').get('old-story')).toEqual({
+      title: '旧故事',
+    })
+    backup.close()
+    db.close()
+  })
+
+  it('全新库一次建到 v2，不产生任何备份（含链中 v1→v2）', () => {
+    const dir = makeTempDir()
+    const filePath = join(dir, 'library.db')
+    const db = openDatabase(filePath)
+
+    runMigrations(db)
+
+    expect(userVersion(db)).toBe(2)
+    const backups = readdirSync(dir).filter((name) => name.startsWith('library.db.bak-'))
+    expect(backups).toEqual([])
     db.close()
   })
 })
@@ -267,11 +344,11 @@ describe('迁移顺序、备份与失败', () => {
   })
 
   it('默认迁移链从 v1 开始，覆盖到最新版本', () => {
-    expect(MIGRATIONS.map((migration) => migration.version)).toEqual([1])
+    expect(MIGRATIONS.map((migration) => migration.version)).toEqual([1, 2])
 
     const db = openDatabase(':memory:')
     runMigrations(db)
-    expect(userVersion(db)).toBe(1)
+    expect(userVersion(db)).toBe(2)
     db.close()
   })
 })

@@ -1,4 +1,5 @@
 import type { ServiceError } from './errors'
+import type { ThemeTagName } from '../rules/tags'
 
 /**
  * 领域与 IPC 载荷类型。命名与形状逐项对齐 spec §2、§3.2、§6.2、§6.3；
@@ -60,6 +61,11 @@ export interface GenerateInput {
   mode: GenerationMode
   /** inspiration 模式必填，trim 后 1–100 字；surprise 模式忽略。 */
   inspiration?: string
+  /**
+   * 随机惊喜的主题方向：去重后 1–3 个合法主题标签；空数组视为无方向。
+   * 仅 surprise 生效，灵感模式忽略（spec §1、§3）。
+   */
+  preferredTags?: ThemeTagName[]
   /** 默认 false；true 时使用换一篇模板与避免清单。 */
   regenerate?: boolean
 }
@@ -263,6 +269,11 @@ export interface StoryRecord {
   endingForm: string
   /** 按 CJK 汉字计数。 */
   wordCount: number
+  /**
+   * 随机惊喜的主题方向；无方向或灵感模式为 null。持久化/导入侧不强制
+   * 25 标签枚举，保证向前兼容（spec §4）。
+   */
+  preferredTags: string[] | null
   textModel: string
   imageModel: string
   promptVersion: string

@@ -8,6 +8,7 @@ import type {
   IllustrationStatus,
 } from '@core/contracts'
 import { formatLocalDate } from '@core/contracts/dates'
+import type { ThemeTagName } from '@core/rules/tags'
 
 /**
  * 创作台的可判定逻辑：阶段文案、灵感字数、插图槽位的跳过规则、
@@ -91,6 +92,31 @@ export const AGE_BAND_OPTIONS: readonly { value: AgeBand; label: string }[] = [
   { value: '8-9', label: '8–9 岁' },
   { value: '10-12', label: '10–12 岁' },
 ]
+
+/** 随机惊喜主题方向最多选 3 个（spec §3）。 */
+export const MAX_PREFERRED_TAGS = 3
+
+/**
+ * 点 chip 的纯状态转移：已选中则取消，未选中且未满 3 个则追加。
+ * 保持选择顺序，返回新数组，不修改入参。
+ */
+export function togglePreferredTag(
+  selected: readonly ThemeTagName[],
+  tag: ThemeTagName,
+): ThemeTagName[] {
+  if (selected.includes(tag)) {
+    return selected.filter((item) => item !== tag)
+  }
+  if (selected.length >= MAX_PREFERRED_TAGS) {
+    return [...selected]
+  }
+  return [...selected, tag]
+}
+
+/** 「已选 n/3」计数文案。 */
+export function preferredTagsCountLabel(selected: readonly ThemeTagName[]): string {
+  return `已选 ${selected.length}/${MAX_PREFERRED_TAGS}`
+}
 
 const AGE_BAND_LABELS: Record<AgeBand, string> = {
   '6-7': '6–7 岁',

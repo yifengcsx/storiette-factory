@@ -248,6 +248,8 @@ function toManifestStory({ story, illustrations }: StoryRecordWithIllustrations)
     sub_tags: story.subTags,
     ending_form: story.endingForm,
     word_count: story.wordCount,
+    // 仅在有方向时写出；旧应用忽略未知字段，格式版本保持 1（spec §4）。
+    ...(story.preferredTags === null ? {} : { preferred_tags: [...story.preferredTags] }),
     text_model: story.textModel,
     image_model: story.imageModel,
     prompt_version: story.promptVersion,

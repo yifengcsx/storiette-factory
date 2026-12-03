@@ -103,6 +103,83 @@ describe('随机惊喜模板', () => {
   })
 })
 
+describe('随机惊喜的主题方向', () => {
+  it('其余所选渲染为「倾向主题（尽量涉及，不强制）」行，主标签留在种子', () => {
+    const message = render({ preferredTags: ['勇气', '好奇心', '分享'] })
+
+    expect(message).toContain('主标签：勇气')
+    expect(message).toContain('倾向主题（尽量涉及，不强制）：好奇心、分享')
+  })
+
+  it('8–9 显式选「失去」时逐字追加具体化支架（不写死亡）', () => {
+    expect(render({ ageBand: '8-9', preferredTags: ['勇气', '失去'] })).toBe(
+      [
+        '年龄带：8–9 岁',
+        '模式：随机惊喜',
+        '创作种子（必须使用）：',
+        '- 主标签：勇气',
+        '- 角色：小乌龟',
+        '- 场景：河边',
+        '- 物件：风筝',
+        '倾向主题（尽量涉及，不强制）：失去',
+        '具体化支架（8–9·失去）：只写丢失心爱之物或宠物离开，不写死亡。',
+        '请按创作宪法写一篇原创故事。只输出 JSON，不要输出代码围栏。',
+      ].join('\n'),
+    )
+  })
+
+  it('8–9 显式选「身份与归属」时追加转学第一天/新班级支架', () => {
+    const message = render({ ageBand: '8-9', preferredTags: ['身份与归属'] })
+
+    expect(message).toContain('具体化支架（8–9·身份与归属）：只写转学第一天、新班级等具体情境。')
+  })
+
+  it('只有 1 个所选时无其余标签，不追加倾向主题行', () => {
+    expect(render({ preferredTags: ['勇气'] })).toBe(SURPRISE_MESSAGE)
+  })
+
+  it('6–7 与 10–12 不加具体化支架；8–9 无偏难方向也不加', () => {
+    for (const ageBand of ['6-7', '10-12'] as const) {
+      const message = render({ ageBand, preferredTags: ['失去', '身份与归属'] })
+      expect(message, ageBand).toContain('倾向主题（尽量涉及，不强制）：失去、身份与归属')
+      expect(message, ageBand).not.toContain('具体化支架')
+    }
+
+    expect(render({ ageBand: '8-9', preferredTags: ['勇气'] })).not.toContain('具体化支架')
+  })
+
+  it('带方向的换一篇移除「主标签不得与最近一篇相同」，其余去重句保留', () => {
+    const message = render({
+      regenerate: true,
+      avoidList: AVOID_ENTRIES,
+      preferredTags: ['勇气', '好奇心'],
+    })
+
+    expect(message).toContain('模式：换一篇（随机惊喜）')
+    expect(message).toContain('倾向主题（尽量涉及，不强制）：好奇心')
+    expect(message).toContain(
+      '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；ending_form 不得与最近一篇相同）：',
+    )
+    expect(message).not.toContain('主标签不得与最近一篇相同')
+    expect(message).toContain('《风筝飞走了》')
+  })
+
+  it('无方向的换一篇避免清单保持原句（回归）', () => {
+    expect(REGENERATE_SURPRISE_MESSAGE).toContain('主标签不得与最近一篇相同；')
+  })
+
+  it('灵感模式不渲染方向行或支架，即使调用方误传', () => {
+    const message = render({
+      mode: 'inspiration',
+      inspiration: '雨天的伞',
+      preferredTags: ['失去', '好奇心'],
+    })
+
+    expect(message).not.toContain('倾向主题')
+    expect(message).not.toContain('具体化支架')
+  })
+})
+
 describe('灵感模板', () => {
   it('逐字渲染年龄带、灵感原文与固定尾句', () => {
     expect(render({ ageBand: '8-10', mode: 'inspiration', inspiration: '一只想学飞的小猪' })).toBe(

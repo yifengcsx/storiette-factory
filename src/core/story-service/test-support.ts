@@ -147,6 +147,7 @@ export function makeStoryRecord(overrides: Partial<StoryRecord> = {}): StoryReco
     subTags: ['分享'],
     endingForm: '物件式',
     wordCount: DEFAULT_WORD_COUNT,
+    preferredTags: null,
     textModel: 'test-model',
     imageModel: 'wan2.7-image',
     promptVersion: '1',

@@ -59,6 +59,13 @@ export const MIGRATIONS: readonly Migration[] = [
       db.exec(V1_SCHEMA_SQL)
     },
   },
+  {
+    // spec §4：随机惊喜主题方向；旧行 NULL（只读旧值），新故事按需写入。
+    version: 2,
+    up: (db) => {
+      db.exec('ALTER TABLE stories ADD COLUMN preferred_tags_json TEXT')
+    },
+  },
 ]
 
 /**
@@ -86,6 +93,11 @@ export function runMigrations(
   }
 
   let current = readUserVersion(db)
+  /*
+   * 「首次建库」按本次运行开始前的版本判定：从 0 一次建到最新版（v1→v2 链）
+   * 全程不备份；只有运行前已是 v1+ 的旧库才在每步迁移前备份。
+   */
+  const startingVersion = current
   const latestVersion = ordered.length === 0 ? 0 : ordered[ordered.length - 1].version
   if (current > latestVersion) {
     throw databaseError('故事库版本高于当前应用支持的版本，请升级应用')
@@ -95,7 +107,7 @@ export function runMigrations(
     if (migration.version <= current) {
       continue
     }
-    if (current >= 1) {
+    if (startingVersion >= 1) {
       backupDatabase(db, current)
     }
     applyMigration(db, migration)

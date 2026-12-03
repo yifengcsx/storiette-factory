@@ -98,6 +98,90 @@ describe('generate 入参校验（spec §3.1）', () => {
   })
 })
 
+describe('随机惊喜的主题方向（spec §3）', () => {
+  it('有方向时种子主标签来自所选，用户消息含倾向主题行，记录写入 preferredTags', async () => {
+    const harness = createHarness({
+      random: () => 0.6,
+      textResponses: [rawStoryJson(makeSurpriseStory({}, '好奇心'))],
+    })
+    const recorder = recordEvents(harness.service)
+
+    const { generationId } = await harness.service.generate({
+      ageBand: '6-7',
+      mode: 'surprise',
+      preferredTags: ['勇气', '好奇心'],
+    })
+    const terminal = await waitForTerminal(recorder, generationId)
+
+    expect(terminal.type).toBe('done')
+    const message = harness.text.calls[0]?.messages[1]?.content ?? ''
+    expect(message).toContain('主标签：好奇心')
+    expect(message).toContain('倾向主题（尽量涉及，不强制）：勇气')
+
+    const saved = harness.repository.inserts[0]?.story
+    expect(saved?.preferredTags).toEqual(['勇气', '好奇心'])
+    // 种子 JSON 仍是纯采样结果，不混入方向字段。
+    expect(saved?.seed).toEqual({
+      mainTag: '好奇心',
+      character: saved?.seed?.character,
+      scene: saved?.seed?.scene,
+      object: saved?.seed?.object,
+    })
+    expect(Object.keys(saved?.seed ?? {}).sort()).toEqual([
+      'character',
+      'mainTag',
+      'object',
+      'scene',
+    ])
+  })
+
+  it('无方向时记录 preferredTags 为 null，用户消息不含倾向主题', async () => {
+    const harness = createHarness({
+      random: () => 0,
+      textResponses: [rawStoryJson(makeSurpriseStory())],
+    })
+    const recorder = recordEvents(harness.service)
+
+    const { generationId } = await harness.service.generate({ ageBand: '6-7', mode: 'surprise' })
+    const terminal = await waitForTerminal(recorder, generationId)
+
+    expect(terminal.type).toBe('done')
+    expect(harness.text.calls[0]?.messages[1]?.content).not.toContain('倾向主题')
+    expect(harness.repository.inserts[0]?.story.preferredTags).toBeNull()
+  })
+
+  it('灵感模式忽略方向：不渲染、不写入记录', async () => {
+    const harness = createHarness({ textResponses: [rawStoryJson()] })
+    const recorder = recordEvents(harness.service)
+
+    const { generationId } = await harness.service.generate({
+      ageBand: '6-7',
+      mode: 'inspiration',
+      inspiration: '一条红围巾',
+      preferredTags: ['勇气'],
+    })
+    const terminal = await waitForTerminal(recorder, generationId)
+
+    expect(terminal.type).toBe('done')
+    const message = harness.text.calls[0]?.messages[1]?.content ?? ''
+    expect(message).not.toContain('倾向主题')
+    expect(harness.repository.inserts[0]?.story.preferredTags).toBeNull()
+  })
+
+  it('非法方向在服务端同样拒绝：不建会话、不调文本', async () => {
+    const harness = createHarness()
+
+    await expect(
+      harness.service.generate({
+        ageBand: '6-7',
+        mode: 'surprise',
+        preferredTags: ['不存在的标签' as never],
+      }),
+    ).rejects.toMatchObject({ code: 'E_INVALID_INPUT' })
+    expect(harness.text.calls).toHaveLength(0)
+  })
+})
+
 describe('配置快照与缺失（spec §3、§6.1）', () => {
   it('缺全部配置 → E_CONFIG_MISSING，details.missing 按固定顺序列出键名', async () => {
     const harness = createHarness({

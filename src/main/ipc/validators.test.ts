@@ -99,6 +99,88 @@ describe('story:generate 入参校验', () => {
     )
   })
 
+  it('随机惊喜接受主题方向：去重 1–3 个并透传', () => {
+    expect(
+      validateInvokePayload('story:generate', {
+        ageBand: '6-7',
+        mode: 'surprise',
+        preferredTags: ['勇气', '勇气', '好奇心'],
+      }),
+    ).toEqual({
+      ageBand: '6-7',
+      mode: 'surprise',
+      regenerate: false,
+      preferredTags: ['勇气', '好奇心'],
+    })
+  })
+
+  it('空数组视为无方向：输出不携带 preferredTags', () => {
+    expect(
+      validateInvokePayload('story:generate', {
+        ageBand: '6-7',
+        mode: 'surprise',
+        preferredTags: [],
+      }),
+    ).toEqual({ ageBand: '6-7', mode: 'surprise', regenerate: false })
+  })
+
+  it('灵感模式忽略方向，但仍拒绝非法形状', () => {
+    expect(
+      validateInvokePayload('story:generate', {
+        ageBand: '6-7',
+        mode: 'inspiration',
+        inspiration: '一条红围巾',
+        preferredTags: ['勇气'],
+      }),
+    ).toEqual({
+      ageBand: '6-7',
+      mode: 'inspiration',
+      inspiration: '一条红围巾',
+      regenerate: false,
+    })
+
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'inspiration',
+          inspiration: '一条红围巾',
+          preferredTags: ['不存在的标签'],
+        }),
+      /25 个主题标签/,
+    )
+  })
+
+  it('拒绝非法方向：非数组、未知标签、去重后超过 3 个', () => {
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          preferredTags: '勇气',
+        }),
+      /主题方向必须是数组/,
+    )
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          preferredTags: ['不存在的标签'],
+        }),
+      /25 个主题标签/,
+    )
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          preferredTags: ['勇气', '好奇心', '机智', '分享'],
+        }),
+      /最多选 3 个/,
+    )
+  })
+
   it('拒绝未知键', () => {
     expectInvalidInput(
       () =>

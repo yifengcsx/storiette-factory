@@ -73,6 +73,7 @@ interface StoryRow {
   image_model: string
   prompt_version: string
   self_check_json: string
+  preferred_tags_json: string | null
 }
 
 interface IllustrationRow {
@@ -119,8 +120,8 @@ export function createStoryRepository(db: Database.Database): StoryRepository {
     `INSERT INTO stories (
       id, created_at, age_band, mode, inspiration, seed_json, title, one_liner,
       paragraphs_json, visual_anchor, main_tag, sub_tags_json, ending_form, word_count,
-      text_model, image_model, prompt_version, self_check_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      text_model, image_model, prompt_version, self_check_json, preferred_tags_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const insertIllustrationRow = db.prepare(
     `INSERT INTO story_illustrations (story_id, scene_index, after_paragraph, description, file_name)
@@ -180,6 +181,7 @@ export function createStoryRepository(db: Database.Database): StoryRepository {
         story.imageModel,
         story.promptVersion,
         JSON.stringify(story.selfCheck),
+        story.preferredTags === null ? null : JSON.stringify(story.preferredTags),
       )
       for (const illustration of illustrations) {
         insertIllustrationRow.run(
@@ -212,6 +214,8 @@ export function createStoryRepository(db: Database.Database): StoryRepository {
       textModel: row.text_model,
       imageModel: row.image_model,
       promptVersion: row.prompt_version,
+      preferredTags:
+        row.preferred_tags_json === null ? null : parseJson<string[]>(row.preferred_tags_json),
       selfCheck: parseJson<SelfCheck>(row.self_check_json),
     }
   }
