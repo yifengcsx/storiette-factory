@@ -7,14 +7,46 @@
 
 import type Database from 'better-sqlite3'
 import { toServiceError } from '@core/contracts/errors'
+import type { TextClient } from '@core/contracts/ports'
 import type { GenerationEvent } from '@core/contracts/types'
 import type { Logger } from '@core/logging/logger'
+import { createTextClient, type TextClientOptions } from './ai/text-client'
 import { openDatabase } from './db/open-database'
 import { runMigrations } from './db/migrations'
 
 export interface TestHooks {
   userDataDir: string | null
   imageBaseUrl: string | null
+}
+
+/** 测试连接独立 30 秒超时：只验证连接，不预测长故事耗时（spec §6）。 */
+export const TEST_TEXT_TIMEOUT_MS = 30_000
+
+export interface MainTextClients {
+  /** 故事生成：单次 180 秒（默认），429 退避重试一次。 */
+  story: TextClient
+  /** 设置页测试连接：30 秒短超时，独立实例。 */
+  test: TextClient
+}
+
+export interface MainTextClientOptions {
+  logger: Logger
+  /** 测试可替换工厂；生产使用真实文本客户端。 */
+  create?: (options: TextClientOptions) => TextClient
+}
+
+/**
+ * 装配两个互不共用超时的文本客户端（spec §6）。
+ *
+ * 端口签名不变：两者共用文本接口配置与密钥，但故事生成 180 秒、
+ * 测试连接 30 秒，避免测试连接用长超时误导耗时预期。
+ */
+export function createMainTextClients(options: MainTextClientOptions): MainTextClients {
+  const create = options.create ?? createTextClient
+  return {
+    story: create({ logger: options.logger }),
+    test: create({ logger: options.logger, timeoutMs: TEST_TEXT_TIMEOUT_MS }),
+  }
 }
 
 export interface ErrorDialogLike {
