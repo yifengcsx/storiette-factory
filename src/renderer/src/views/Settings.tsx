@@ -529,7 +529,9 @@ export function Settings(props: SettingsProps) {
                     status={textTest}
                     idleText={UNTESTED_TEXT}
                   />
-                  <span className="text-[11px] text-muted">使用当前填写值，不保存。</span>
+                  <span className="text-[11px] text-muted">
+                    使用当前填写值，不保存；只验证连接，不预测长故事耗时。
+                  </span>
                 </div>
               </section>
 

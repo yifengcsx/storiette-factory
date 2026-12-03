@@ -23,6 +23,9 @@ test('路径 9：文本测试连接成功与图片测试的花费确认', async 
   await page.getByTestId('library-settings').click()
   await expect(page.getByTestId('settings-view')).toBeVisible()
   await expect(page.getByTestId('settings-text-section')).toBeVisible()
+  await expect(page.getByTestId('settings-text-section')).toContainText(
+    '只验证连接，不预测长故事耗时',
+  )
   await expect(page.getByTestId('settings-image-section')).toBeVisible()
 
   // 草稿：Base URL 指向 stub、模型名、假密钥。

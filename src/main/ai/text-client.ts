@@ -1,16 +1,22 @@
 import { ERROR_CODES, serviceError } from '@core/contracts/errors'
 import type { ServiceError } from '@core/contracts/errors'
-import type { TextClient } from '@core/contracts/ports'
+import { failureReasonFor } from '@core/contracts/failure-reason'
+import type { TextClient, TextCompletionRequest } from '@core/contracts/ports'
 import type { Logger } from '@core/logging/logger'
 
-/** spec §5.1：单次文本请求 120 秒超时。 */
-export const DEFAULT_TEXT_TIMEOUT_MS = 120_000
+/** spec §6：单次文本请求 180 秒超时；超时不自动重试（请求已发出，重试可能重复计费）。 */
+export const DEFAULT_TEXT_TIMEOUT_MS = 180_000
+
+/** spec §6：429 退避 1 秒后自动重试一次；其他错误不自动重试。 */
+export const RATE_LIMIT_BACKOFF_MS = 1_000
 
 export interface TextClientOptions {
-  /** 仅供测试注入短超时；生产缺省 120 秒。 */
+  /** 仅供测试注入短超时；生产缺省 180 秒。 */
   timeoutMs?: number
   /** 只记录事件、模型、状态码与耗时，不记录密钥、请求体或响应体。 */
   logger?: Logger
+  /** 仅供测试注入，避免真实等待；生产使用真实计时器。 */
+  sleep?: (ms: number) => Promise<void>
 }
 
 /**
@@ -56,6 +62,7 @@ interface ChatCompletionPayload {
 export function createTextClient(options: TextClientOptions = {}): TextClient {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TEXT_TIMEOUT_MS
   const logger = options.logger
+  const sleep = options.sleep ?? defaultSleep
   return {
     async complete(request) {
       const endpoint = normalizeBaseUrl(request.baseUrl)
@@ -63,57 +70,131 @@ export function createTextClient(options: TextClientOptions = {}): TextClient {
         throw cancelledError()
       }
       const startedAt = Date.now()
-      const controller = new AbortController()
-      let timedOut = false
-      const timer = setTimeout(() => {
-        timedOut = true
-        controller.abort()
-      }, timeoutMs)
-      const abortFromCaller = () => controller.abort()
-      request.signal?.addEventListener('abort', abortFromCaller, { once: true })
-      try {
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${request.apiKey}`,
-          },
-          body: JSON.stringify({ model: request.model, messages: request.messages }),
-          signal: controller.signal,
-        })
-        if (request.signal?.aborted) {
-          throw cancelledError()
+      let attempt = 0
+      for (;;) {
+        attempt += 1
+        try {
+          const outcome = await attemptOnce({ endpoint, request, timeoutMs })
+          logger?.info('ai.text.completed', {
+            model: request.model,
+            status: outcome.status,
+            durationMs: Date.now() - startedAt,
+          })
+          return outcome.content
+        } catch (error) {
+          const failure = error as ServiceError
+          if (failure.code === ERROR_CODES.cancelled) {
+            throw failure
+          }
+          const status = httpStatusOf(failure)
+          if (attempt === 1 && status === 429 && !(request.signal?.aborted ?? false)) {
+            logger?.warn('ai.text.retry', {
+              model: request.model,
+              status,
+              backoffMs: RATE_LIMIT_BACKOFF_MS,
+            })
+            await backoff(request.signal, sleep)
+            continue
+          }
+          logger?.warn('ai.text.failed', {
+            model: request.model,
+            reason: failureReasonFor('text', failure),
+            code: failure.code,
+            status,
+            durationMs: Date.now() - startedAt,
+          })
+          throw failure
         }
-        if (!response.ok) {
-          const provider = await readProviderSummary(response, request.apiKey)
-          throw httpStatusError(response.status, provider)
-        }
-        const payload = await readChatPayload(response)
-        const content = contentFrom(payload)
-        logger?.info('ai.text.completed', {
-          model: request.model,
-          status: response.status,
-          durationMs: Date.now() - startedAt,
-        })
-        return content
-      } catch (error) {
-        const failure = normalizeFailure(error, {
-          timedOut,
-          timeoutMs,
-          callerCancelled: request.signal?.aborted ?? false,
-        })
-        logger?.warn('ai.text.failed', {
-          model: request.model,
-          code: failure.code,
-          status: httpStatusOf(failure),
-          durationMs: Date.now() - startedAt,
-        })
-        throw failure
-      } finally {
-        clearTimeout(timer)
-        request.signal?.removeEventListener('abort', abortFromCaller)
       }
     },
+  }
+}
+
+type Sleep = (ms: number) => Promise<void>
+
+const defaultSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * 429 退避：退避期间响应取消信号，取消立即结束且不再发出重试请求。
+ * 注入的 sleep 永不 reject；取消由独立的 abort 竞速处理。
+ */
+async function backoff(signal: AbortSignal | undefined, sleep: Sleep): Promise<void> {
+  if (signal?.aborted) {
+    throw cancelledError()
+  }
+  if (signal === undefined) {
+    await sleep(RATE_LIMIT_BACKOFF_MS)
+    return
+  }
+  let release: (() => void) | undefined
+  const aborted = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const onAbort = () => release?.()
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    await Promise.race([sleep(RATE_LIMIT_BACKOFF_MS), aborted])
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+  if (signal.aborted) {
+    throw cancelledError()
+  }
+}
+
+interface AttemptParams {
+  endpoint: string
+  request: TextCompletionRequest
+  timeoutMs: number
+}
+
+interface AttemptOutcome {
+  content: string
+  status: number
+}
+
+/** 一次完整尝试：独立计时器与取消传播，失败统一收敛为 `ServiceError`。 */
+async function attemptOnce(params: AttemptParams): Promise<AttemptOutcome> {
+  const { endpoint, request, timeoutMs } = params
+  if (request.signal?.aborted) {
+    throw cancelledError()
+  }
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+  const abortFromCaller = () => controller.abort()
+  request.signal?.addEventListener('abort', abortFromCaller, { once: true })
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${request.apiKey}`,
+      },
+      body: JSON.stringify({ model: request.model, messages: request.messages }),
+      signal: controller.signal,
+    })
+    if (request.signal?.aborted) {
+      throw cancelledError()
+    }
+    if (!response.ok) {
+      const provider = await readProviderSummary(response, request.apiKey)
+      throw httpStatusError(response.status, provider)
+    }
+    const payload = await readChatPayload(response)
+    return { content: contentFrom(payload), status: response.status }
+  } catch (error) {
+    throw normalizeFailure(error, {
+      timedOut,
+      timeoutMs,
+      callerCancelled: request.signal?.aborted ?? false,
+    })
+  } finally {
+    clearTimeout(timer)
+    request.signal?.removeEventListener('abort', abortFromCaller)
   }
 }
 
