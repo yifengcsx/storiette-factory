@@ -366,6 +366,10 @@ const VALIDATORS: { [C in InvokeChannel]: (payload: unknown) => InvokeInput<C> }
   'story:list': validateStoryList,
   'story:load': (payload) => validateStoryId(payload, '故事读取参数'),
   'story:delete': (payload) => validateStoryId(payload, '故事删除参数'),
+  'story:get-active-generation': (payload) => {
+    validateNoInput(payload)
+    return undefined
+  },
   'library:export': (payload) => {
     validateNoInput(payload)
     return undefined

@@ -13,6 +13,17 @@ export type FailureStage = 'text' | 'validation' | 'illustration'
 /** 生成失败的结构化归类（spec §5）：失败屏据此显示中文标签，不再一律「网络错误」。 */
 export type FailureReason =
   'timeout' | 'network' | 'auth' | 'rate_limit' | 'validation' | 'illustration' | 'internal'
+
+/**
+ * 恢复入口的只读快照（spec §1）：进行中与失败会话都返回，
+ * 不携带配置、密钥、提示词、种子或插图状态。
+ */
+export interface ActiveGenerationView {
+  generationId: string
+  phase: GenerationPhase | 'failed'
+  /** 仅 `phase='failed'` 时出现，标注失败发生在哪个阶段。 */
+  failureStage?: FailureStage
+}
 export type ReaderFontSize = 's' | 'm' | 'l'
 export type ImageModel = 'wan2.7-image'
 export type ImageExtension = 'png' | 'jpg' | 'webp'

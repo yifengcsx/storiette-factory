@@ -12,6 +12,7 @@ import type {
   TextClient,
 } from '../contracts/ports'
 import type {
+  ActiveGenerationView,
   BuildPrintDocumentInput,
   GenerateInput,
   GenerationEvent,
@@ -71,6 +72,8 @@ export interface StoryService {
   retryIllustration(input: IllustrationCommandInput): Promise<void>
   skipIllustration(input: IllustrationCommandInput): Promise<void>
   cancelGeneration(input: GenerationIdInput): Promise<void>
+  /** 窗口重载恢复入口的只读查询；done/cancelled/无会话返回 null。 */
+  getActiveGeneration(): Promise<ActiveGenerationView | null>
   list(input: StoryListInput): Promise<StorySummary[]>
   load(input: StoryIdInput): Promise<StoryDetail>
   deleteStory(input: StoryIdInput): Promise<void>
@@ -613,6 +616,23 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     events.emit({ type: 'cancelled', generationId: session.id })
   }
 
+  /**
+   * 恢复入口（spec §5）：只读快照，不改变会话。
+   * done/cancelled 会话已被释放；failed 会话保留并附带失败阶段。
+   */
+  async function getActiveGeneration(): Promise<ActiveGenerationView | null> {
+    const session = currentSession
+    if (session === null || session.phase === 'done' || session.phase === 'cancelled') {
+      return null
+    }
+    if (session.phase === 'failed') {
+      return session.failureStage === undefined
+        ? { generationId: session.id, phase: 'failed' }
+        : { generationId: session.id, phase: 'failed', failureStage: session.failureStage }
+    }
+    return { generationId: session.id, phase: session.phase }
+  }
+
   function createIllustrationContext(session: GenerationSession): IllustrationContext {
     return {
       session,
@@ -732,6 +752,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     retryIllustration,
     skipIllustration,
     cancelGeneration,
+    getActiveGeneration,
     list: (input) => deps.repository.list(input),
     load: (input) => deps.repository.load(input.storyId),
     deleteStory,

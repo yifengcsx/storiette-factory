@@ -4,6 +4,7 @@ import {
   applyIllustrationEvent,
   canCreateFromInspiration,
   canSkipIllustration,
+  canStartCreation,
   countSkippedSlots,
   describeMissingSettings,
   failureReasonLabel,
@@ -14,6 +15,8 @@ import {
   illustrationProgressText,
   inspirationLength,
   isSlowTextWait,
+  RECOVERED_GENERATING_SUMMARY,
+  recoveryBanner,
   phaseLabel,
   previewMetaText,
   safeServiceMessage,
@@ -299,5 +302,51 @@ describe('插图槽位进度与本地计时（v1.1 票 12）', () => {
 
     const pending: IllustrationSlot = { sceneIndex: 0, status: 'pending', attempt: 0 }
     expect(slotElapsedMs(pending, 99_000)).toBeNull()
+  })
+})
+
+describe('恢复入口（spec §5：窗口重载后的横幅与摘要）', () => {
+  it('恢复的进行中会话不编造年龄带/方向，摘要固定为「上次的创作仍在进行」', () => {
+    expect(generationSummaryText({ recovered: true })).toBe(RECOVERED_GENERATING_SUMMARY)
+    expect(RECOVERED_GENERATING_SUMMARY).toBe('上次的创作仍在进行')
+  })
+
+  it('进行中会话：四个阶段都给出「继续等待/取消」横幅与当前阶段', () => {
+    const phases = ['generating', 'validating', 'rewriting', 'illustrating'] as const
+    for (const phase of phases) {
+      const view = recoveryBanner({ generationId: 'gen-1', phase })
+      expect(view).toEqual({
+        kind: 'running',
+        generationId: 'gen-1',
+        title: '上次的创作还在进行',
+        detail: `当前阶段：${phaseLabel(phase)}`,
+        primaryLabel: '继续等待',
+        cancelLabel: '取消',
+      })
+    }
+  })
+
+  it('失败会话：给出「重试/取消」横幅，有 failureStage 时标注阶段', () => {
+    expect(
+      recoveryBanner({ generationId: 'gen-2', phase: 'failed', failureStage: 'illustration' }),
+    ).toEqual({
+      kind: 'failed',
+      generationId: 'gen-2',
+      title: '上次生成未完成',
+      detail: '失败阶段：插图',
+      primaryLabel: '重试',
+      cancelLabel: '取消',
+    })
+    expect(recoveryBanner({ generationId: 'gen-3', phase: 'failed' })).toMatchObject({
+      kind: 'failed',
+      detail: '上次生成没有完成。',
+    })
+  })
+
+  it('查询期间禁用开始创作；有未完成会话时禁用；查询失败按无会话处理', () => {
+    expect(canStartCreation({ query: 'loading', hasUnfinishedSession: false })).toBe(false)
+    expect(canStartCreation({ query: 'done', hasUnfinishedSession: false })).toBe(true)
+    expect(canStartCreation({ query: 'done', hasUnfinishedSession: true })).toBe(false)
+    expect(canStartCreation({ query: 'error', hasUnfinishedSession: false })).toBe(true)
   })
 })

@@ -357,6 +357,15 @@ describe('settings:test-text / test-image 入参校验', () => {
 })
 
 describe('无入参通道校验', () => {
+  it('story:get-active-generation 无入参', () => {
+    expect(validateInvokePayload('story:get-active-generation', undefined)).toBeUndefined()
+    expectInvalidInput(() => validateInvokePayload('story:get-active-generation', {}), /不接受入参/)
+    expectInvalidInput(
+      () => validateInvokePayload('story:get-active-generation', { generationId: 'g' }),
+      /不接受入参/,
+    )
+  })
+
   it('library:export / library:import / settings:get 接受无载荷', () => {
     expect(validateInvokePayload('library:export', undefined)).toBeUndefined()
     expect(validateInvokePayload('library:import', undefined)).toBeUndefined()
