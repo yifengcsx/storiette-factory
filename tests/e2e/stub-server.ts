@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readImageFixture } from './image-fixture'
 import {
+  ageBandFromUserMessage,
   buildStory,
   seedMainTagFromUserMessage,
   type StoryJson,
@@ -36,6 +37,8 @@ export interface RecordedRequest {
 export interface RecordedTextRequest {
   model: string
   authorization: string | null
+  /** `role: 'system'` 的消息（v1.1 提示词版本可由它断言）。 */
+  systemMessage: string
   userMessage: string
   isStoryRequest: boolean
 }
@@ -186,10 +189,16 @@ export async function startStubServer(options: StubOptions = {}): Promise<StubSe
         ?.filter((message) => message.role === 'user')
         .map((message) => (typeof message.content === 'string' ? message.content : ''))
         .join('\n') ?? ''
+    const systemMessage =
+      payload?.messages
+        ?.filter((message) => message.role === 'system')
+        .map((message) => (typeof message.content === 'string' ? message.content : ''))
+        .join('\n') ?? ''
     const isStoryRequest = userMessage.includes(STORY_SEED_MARKER) || userMessage.includes('模式：')
     textRequests.push({
       model,
       authorization: headerValue(request, 'authorization'),
+      systemMessage,
       userMessage,
       isStoryRequest,
     })
@@ -229,7 +238,8 @@ export async function startStubServer(options: StubOptions = {}): Promise<StubSe
     const storyRequestIndex = textRequests.filter((entry) => entry.isStoryRequest).length - 1
     const variant: StoryVariant = storyRequestIndex === 0 ? 'original' : 'regenerate'
     const mainTag = seedMainTagFromUserMessage(userMessage) ?? '勇气'
-    const story = buildStory({ mainTag, variant, sceneCount: storySceneCount })
+    const ageBand = ageBandFromUserMessage(userMessage) ?? '6-7'
+    const story = buildStory({ mainTag, variant, sceneCount: storySceneCount, ageBand })
     stories.push(story)
     respondJson(response, 200, {
       choices: [{ message: { content: JSON.stringify(story) } }],

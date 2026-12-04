@@ -1,15 +1,36 @@
 import type { ServiceError } from './errors'
+import type { ThemeTagName } from '../rules/tags'
 
 /**
  * 领域与 IPC 载荷类型。命名与形状逐项对齐 spec §2、§3.2、§6.2、§6.3；
  * 后续实现票不得擅自改签名。
  */
 
-export type AgeBand = '6-7' | '8-10'
+/**
+ * 新生成只允许 `6-7` / `8-9` / `10-12`；`8-10` 是 v1.0 旧值，
+ * 只作导入/阅读/打印/导出的只读支持（spec §1）。
+ */
+export type AgeBand = '6-7' | '8-9' | '10-12' | '8-10'
 export type GenerationMode = 'surprise' | 'inspiration'
+/** 随机惊喜的主角类型（spec §3）：只过滤角色子池，不改变主题方向与年龄带。 */
+export type ProtagonistType = 'any' | 'human' | 'animal'
 export type GenerationPhase = 'generating' | 'validating' | 'rewriting' | 'illustrating'
 export type IllustrationStatus = 'pending' | 'generating' | 'ready' | 'failed' | 'skipped'
 export type FailureStage = 'text' | 'validation' | 'illustration'
+/** 生成失败的结构化归类（spec §5）：失败屏据此显示中文标签，不再一律「网络错误」。 */
+export type FailureReason =
+  'timeout' | 'network' | 'auth' | 'rate_limit' | 'validation' | 'illustration' | 'internal'
+
+/**
+ * 恢复入口的只读快照（spec §1）：进行中与失败会话都返回，
+ * 不携带配置、密钥、提示词、种子或插图状态。
+ */
+export interface ActiveGenerationView {
+  generationId: string
+  phase: GenerationPhase | 'failed'
+  /** 仅 `phase='failed'` 时出现，标注失败发生在哪个阶段。 */
+  failureStage?: FailureStage
+}
 export type ReaderFontSize = 's' | 'm' | 'l'
 export type ImageModel = 'wan2.7-image'
 export type ImageExtension = 'png' | 'jpg' | 'webp'
@@ -42,6 +63,16 @@ export interface GenerateInput {
   mode: GenerationMode
   /** inspiration 模式必填，trim 后 1–100 字；surprise 模式忽略。 */
   inspiration?: string
+  /**
+   * 随机惊喜的主题方向：去重后 1–3 个合法主题标签；空数组视为无方向。
+   * 仅 surprise 生效，灵感模式忽略（spec §1、§3）。
+   */
+  preferredTags?: ThemeTagName[]
+  /**
+   * 随机惊喜的主角类型，默认 `any`；只过滤角色子池。
+   * 仅 surprise 生效，灵感模式忽略；不落库（spec §1、§3）。
+   */
+  protagonistType?: ProtagonistType
   /** 默认 false；true 时使用换一篇模板与避免清单。 */
   regenerate?: boolean
 }
@@ -104,6 +135,10 @@ export type GenerationEvent =
       type: 'failed'
       generationId: string
       stage: FailureStage
+      /** 从错误码/状态/细节统一映射的结构化原因（spec §5）。 */
+      reason: FailureReason
+      /** 从本次运行起点（生成或重试开始）到失败时刻的毫秒数。 */
+      elapsedMs: number
       error: ServiceError
       canRetry: true
     }
@@ -138,15 +173,10 @@ export interface ReaderSettingsView {
   pinyinVisible: boolean
 }
 
-export interface StudioSettingsView {
-  lastAgeBand: AgeBand
-}
-
 export interface SettingsView {
   text: TextSettingsView
   image: ImageSettingsView
   reader: ReaderSettingsView
-  studio: StudioSettingsView
   secretStorage: SecretStorageStatus
 }
 
@@ -164,9 +194,6 @@ export interface SettingsPatch {
     fontSize?: ReaderFontSize
     nightMode?: boolean
     pinyinVisible?: boolean
-  }
-  studio?: {
-    lastAgeBand?: AgeBand
   }
 }
 
@@ -249,6 +276,11 @@ export interface StoryRecord {
   endingForm: string
   /** 按 CJK 汉字计数。 */
   wordCount: number
+  /**
+   * 随机惊喜的主题方向；无方向或灵感模式为 null。持久化/导入侧不强制
+   * 25 标签枚举，保证向前兼容（spec §4）。
+   */
+  preferredTags: string[] | null
   textModel: string
   imageModel: string
   promptVersion: string

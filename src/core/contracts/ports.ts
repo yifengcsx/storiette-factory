@@ -86,6 +86,11 @@ export interface StoryRepository {
   list(query: StoryListInput): Promise<StorySummary[]>
   load(storyId: string): Promise<StoryDetail>
   exists(storyId: string): Promise<boolean>
+  /**
+   * 删除故事行；`story_illustrations` 由外键 `ON DELETE CASCADE` 级联。
+   * 行不存在抛 `E_NOT_FOUND`（不是幂等成功），避免界面误报删除成功。
+   */
+  deleteStory(storyId: string): Promise<void>
   /** 换一篇的避免清单来源，最多 `limit` 条，按 `created_at DESC`。 */
   recent(limit: number): Promise<StoryDigest[]>
   /** 导出包数据源：完整故事 + 插图行。 */

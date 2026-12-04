@@ -6,7 +6,7 @@ Source: [v1.1 spec](../spec.md)
 
 **Blocked by:** 15 年龄带扩展与 v1.1 提示词（五簇权重与采样签名）
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `GenerateInput.preferredTags` 接受 1–3 个合法主题标签、去重；仅随机惊喜生效，灵感模式忽略；空数组视为无方向；非法标签/超限返回 `E_INVALID_INPUT`。
 - [ ] 采样：有方向时主标签从所选均匀抽，先剔除最近 5 篇主标签；全部所选被最近占用时回退到完整所选（显式选择优先）；其余所选作为软提示，不硬校验。
@@ -16,3 +16,11 @@ Source: [v1.1 spec](../spec.md)
 - [ ] 数据：迁移 v2 新增 nullable `preferred_tags_json`；旧行 NULL；`StoryRecord` 增加 `preferredTags`；导出清单带可选 `preferred_tags`，缺失/null 导入为 null，格式版本保持 1；种子 JSON 仍是纯采样结果。
 - [ ] 测试：`sampleSeed` 方向/回退/无方向分布、`normalizeGenerateInput` 1–3/去重/非法/灵感忽略、`renderUserMessage` 方向行与避免清单变体、仓储与归档 round-trip、旧包导入。
 - [ ] E2E：选择方向→随机惊喜→断言 stub 用户消息含方向且种子主标签属于所选；不发起真实 AI。
+
+## Comments
+
+- Date: 2026-12-04
+- Merge: `7fd03a0`（集成分支 `v1.1-integration`）
+- 交付：`GenerateInput.preferredTags`（去重 1–3、仅 surprise、灵感忽略）、方向优先采样与最近 5 篇回退、倾向主题软提示、8–9 显式选择支架、带方向换一篇避免清单变体、五簇 chip UI 与会话内保持、迁移 v2 `preferred_tags_json`、导出可选 `preferred_tags`（格式版本保持 1）。
+- 验证：采样/normalize/模板/仓储/归档单测；path-02 方向用例与 path-07 旧包导入；集成分支最终 1025 单测 + 40 E2E 全绿。
+- 偏差：审查修复轮把「倾向主题」行、8–9 支架与带方向避免清单变体补入 v1.1 提示词文档并加一致性测试（`953b9af`）。

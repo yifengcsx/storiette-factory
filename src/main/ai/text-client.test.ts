@@ -132,10 +132,9 @@ describe('TextClient.complete HTTP 错误映射', () => {
   it.each([
     [401, '鉴权失败'],
     [403, '鉴权失败'],
-    [429, '请求过多'],
     [500, '服务错误'],
     [503, '服务错误'],
-  ])('%i → E_TEXT_API「%s」并保留状态码', async (status, message) => {
+  ])('%i → E_TEXT_API「%s」并保留状态码，且不自动重试', async (status, message) => {
     const stub = await startStub(jsonResponse(status, { error: { message: 'provider says no' } }))
 
     const error = await rejection(createTextClient().complete(requestFor(stub)))
@@ -143,6 +142,7 @@ describe('TextClient.complete HTTP 错误映射', () => {
     expect(error.code).toBe('E_TEXT_API')
     expect(error.message).toBe(message)
     expect(error.details).toMatchObject({ status })
+    expect(stub.requests).toHaveLength(1)
   })
 
   it('其他状态码的文案与 details 同时保留状态码和提供方摘要', async () => {
@@ -172,12 +172,87 @@ describe('TextClient.complete HTTP 错误映射', () => {
   })
 })
 
-describe('TextClient.complete 网络、超时与取消', () => {
-  it('默认超时为 120 秒', () => {
-    expect(DEFAULT_TEXT_TIMEOUT_MS).toBe(120_000)
+describe('TextClient.complete 429 退避重试', () => {
+  it('首次 429 → 退避 1 秒自动重试一次并返回重试结果', async () => {
+    let attempts = 0
+    const stub = await startStub((_request, response) => {
+      attempts += 1
+      if (attempts === 1) {
+        response.writeHead(429, { 'Content-Type': 'application/json' })
+        response.end(JSON.stringify({ error: { message: 'slow down' } }))
+        return
+      }
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify({ choices: [{ message: { content: '重试成功' } }] }))
+    })
+    const sleeps: number[] = []
+
+    const content = await createTextClient({
+      sleep: async (ms) => {
+        sleeps.push(ms)
+      },
+    }).complete(requestFor(stub))
+
+    expect(content).toBe('重试成功')
+    expect(stub.requests).toHaveLength(2)
+    expect(sleeps).toEqual([1_000])
   })
 
-  it('连接中断 → E_TEXT_API「网络错误」', async () => {
+  it('两次 429 → 只退避一次，第二次错误原样抛出「请求过多」', async () => {
+    const stub = await startStub(jsonResponse(429, { error: { message: 'slow down' } }))
+    const sleeps: number[] = []
+
+    const error = await rejection(
+      createTextClient({
+        sleep: async (ms) => {
+          sleeps.push(ms)
+        },
+      }).complete(requestFor(stub)),
+    )
+
+    expect(error.code).toBe('E_TEXT_API')
+    expect(error.message).toBe('请求过多')
+    expect(error.details).toMatchObject({ status: 429 })
+    expect(stub.requests).toHaveLength(2)
+    expect(sleeps).toEqual([1_000])
+  })
+
+  it('退避期间取消 → 立即 E_CANCELLED，不发出第二次请求', async () => {
+    const stub = await startStub(jsonResponse(429, { error: { message: 'slow down' } }))
+    let releaseSleep!: () => void
+    const sleepGate = new Promise<void>((resolve) => {
+      releaseSleep = resolve
+    })
+    let notifySleepStarted!: () => void
+    const sleepStarted = new Promise<void>((resolve) => {
+      notifySleepStarted = resolve
+    })
+    const controller = new AbortController()
+
+    const completion = createTextClient({
+      sleep: () => {
+        notifySleepStarted()
+        return sleepGate
+      },
+    }).complete(requestFor(stub, { signal: controller.signal }))
+
+    await sleepStarted
+    controller.abort()
+    const error = await rejection(completion)
+
+    expect(error.code).toBe('E_CANCELLED')
+    expect(error.message).toBe('请求已取消')
+    expect(stub.requests).toHaveLength(1)
+    releaseSleep()
+  })
+})
+
+describe('TextClient.complete 网络、超时与取消', () => {
+  it('默认超时为 180 秒', () => {
+    expect(DEFAULT_TEXT_TIMEOUT_MS).toBe(180_000)
+  })
+
+  it('连接中断 → E_TEXT_API「网络错误」，不自动重试', async () => {
     const stub = await startStub((_request, response) => {
       response.destroy()
     })
@@ -187,9 +262,10 @@ describe('TextClient.complete 网络、超时与取消', () => {
     expect(error.code).toBe('E_TEXT_API')
     expect(error.message).toBe('网络错误')
     expect(error.details).toEqual({ reason: 'network' })
+    expect(stub.requests).toHaveLength(1)
   })
 
-  it('超时使用注入的短超时，映射为网络错误并标记 timeout', async () => {
+  it('超时使用注入的短超时，文案为「等待超时」并标记 timeout；不自动重试', async () => {
     const stub = await startStub(() => {
       // 故意不响应，等待客户端超时
     })
@@ -197,8 +273,9 @@ describe('TextClient.complete 网络、超时与取消', () => {
     const error = await rejection(createTextClient({ timeoutMs: 40 }).complete(requestFor(stub)))
 
     expect(error.code).toBe('E_TEXT_API')
-    expect(error.message).toBe('网络错误')
+    expect(error.message).toBe('等待超时')
     expect(error.details).toEqual({ reason: 'timeout', timeoutMs: 40 })
+    expect(stub.requests).toHaveLength(1)
   })
 
   it('外部 AbortSignal 取消 → E_CANCELLED，且请求不再继续', async () => {
@@ -307,6 +384,39 @@ describe('TextClient 脱敏与日志', () => {
     expect(serialized).not.toContain(API_KEY)
     expect(serialized).not.toMatch(/authorization/i)
     expect(JSON.stringify(error)).not.toContain(API_KEY)
+  })
+
+  it.each([
+    [401, 'auth'],
+    [403, 'auth'],
+    [429, 'rate_limit'],
+    [500, 'internal'],
+  ])('HTTP %i 的失败日志归因 reason=%s，并保留 status/durationMs', async (status, reason) => {
+    const stub = await startStub(jsonResponse(status, { error: { message: 'provider says no' } }))
+    const { logger, calls } = createRecordingLogger()
+
+    await rejection(createTextClient({ logger, sleep: async () => {} }).complete(requestFor(stub)))
+
+    const entry = calls.find((call) => call.event === 'ai.text.failed')
+    expect(entry?.level).toBe('warn')
+    expect(entry?.context).toMatchObject({ reason, status })
+    expect(typeof entry?.context?.['durationMs']).toBe('number')
+  })
+
+  it('超时的失败日志归因 reason=timeout，且不带状态码', async () => {
+    const stub = await startStub(() => {
+      // 故意不响应，等待客户端超时
+    })
+    const { logger, calls } = createRecordingLogger()
+
+    await rejection(
+      createTextClient({ logger, timeoutMs: 30, sleep: async () => {} }).complete(requestFor(stub)),
+    )
+
+    const entry = calls.find((call) => call.event === 'ai.text.failed')
+    expect(entry?.context).toMatchObject({ reason: 'timeout' })
+    expect(entry?.context?.['status']).toBeUndefined()
+    expect(typeof entry?.context?.['durationMs']).toBe('number')
   })
 })
 

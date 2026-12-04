@@ -170,7 +170,7 @@ describe('成品字段完整（验收 13）', () => {
       wordCount: DEFAULT_WORD_COUNT,
       textModel: 'test-model',
       imageModel: 'wan2.7-image',
-      promptVersion: '1',
+      promptVersion: '2',
     })
     expect(story.selfCheck).toEqual({
       scores: { ageFit: 5, aftertaste: 4, childlikeLanguage: 5, structure: 4 },

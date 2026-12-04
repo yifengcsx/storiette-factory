@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type {
+  ActiveGenerationView,
   AgeBand,
+  FailureReason,
   FailureStage,
   GenerateInput,
   GenerationEvent,
@@ -8,29 +10,51 @@ import type {
   GenerationPhase,
   IllustrationStatus,
   PrintDocument,
+  ProtagonistType,
   StoryDetail,
   StoryImage,
   StorySummary,
 } from '@core/contracts'
+import { MOTIF_CLUSTERS, type ThemeTagName } from '@core/rules/tags'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { IpcCallError, call } from '../lib/ipc'
 import { PrintDialog } from '../print/PrintDialog'
 import type { PrintOutcome } from '../print/print-flow'
 import {
   AGE_BAND_OPTIONS,
   INSPIRATION_MAX_CHARS,
+  RECOVERY_QUERY_FAILED_NOTICE,
+  RECOVERY_QUERY_RETRY_LABEL,
   SLOT_STATUS_LABELS,
+  SLOW_TEXT_WAIT_MESSAGE,
   applyIllustrationEvent,
   canCreateFromInspiration,
   canSkipIllustration,
+  canStartCreation,
   countSkippedSlots,
   describeMissingSettings,
+  failureReasonLabel,
   failureStageLabel,
+  formatElapsed,
+  generationSummaryText,
+  illustrationProgress,
+  illustrationProgressText,
   inspirationLength,
+  isSlowTextWait,
+  MAX_PREFERRED_TAGS,
   phaseLabel,
+  preferredTagsCountLabel,
   previewMetaText,
+  PROTAGONIST_TYPE_DEFAULT,
+  PROTAGONIST_TYPE_OPTIONS,
+  recoveryBanner,
   safeServiceMessage,
   skippedSlotsNote,
+  slotElapsedMs,
+  togglePreferredTag,
+  waitObjectLabel,
   type IllustrationSlot,
+  type RecoveryQueryState,
 } from './studio-state'
 
 /**
@@ -52,13 +76,24 @@ export interface StudioProps {
 type StudioScreen = 'input' | 'generating' | 'preview' | 'failed'
 type ConfirmIntent = 'library' | 'input'
 
-interface ActiveGeneration {
-  id: string
-  ageBand: AgeBand
-  mode: GenerationMode
-  /** trim 后原文；随机惊喜为空串。 */
-  inspiration: string
-}
+/**
+ * 生成中会话。本次启动的会话有输入快照；窗口重载恢复的会话只有 id，
+ * 因而不写摘要里的年龄带/方向（spec §5）。
+ */
+type ActiveGeneration =
+  | {
+      source: 'started'
+      id: string
+      ageBand: AgeBand
+      mode: GenerationMode
+      /** trim 后原文；随机惊喜为空串。 */
+      inspiration: string
+      /** 本次随机惊喜的主题方向；灵感模式为空数组。 */
+      preferredTags: ThemeTagName[]
+      /** 本次随机惊喜的主角类型；灵感模式为默认 any。 */
+      protagonistType: ProtagonistType
+    }
+  | { source: 'recovered'; id: string }
 
 interface StartErrorView {
   message: string
@@ -68,6 +103,8 @@ interface StartErrorView {
 
 interface FailureView {
   stage: FailureStage
+  reason: FailureReason
+  elapsedMs: number
   message: string
   missing: string[]
 }
@@ -77,6 +114,8 @@ interface PreviewView {
   detail: StoryDetail | null
   detailError: string | null
   skipped: number
+  /** 本次生成输入快照；供「换一篇」复用方向（恢复会话为 null）。 */
+  input: GenerateInput | null
 }
 
 interface PrintSessionView {
@@ -107,12 +146,47 @@ function codeFromError(error: unknown): string {
   return error instanceof Error ? error.name : 'unknown'
 }
 
+/** 本次生成输入快照（含方向），随成品预览保留供「换一篇」复用；恢复会话没有快照。 */
+function generationInputOf(active: ActiveGeneration): GenerateInput | null {
+  if (active.source === 'recovered') {
+    return null
+  }
+  const input: GenerateInput = { ageBand: active.ageBand, mode: active.mode }
+  if (active.mode === 'inspiration' && active.inspiration.length > 0) {
+    input.inspiration = active.inspiration
+  }
+  if (active.preferredTags.length > 0) {
+    input.preferredTags = [...active.preferredTags]
+  }
+  if (active.protagonistType !== PROTAGONIST_TYPE_DEFAULT) {
+    input.protagonistType = active.protagonistType
+  }
+  return input
+}
+
+/** 恢复会话没有输入快照时，「换一篇」退回成品元数据（不含方向）。 */
+function regenerateInputFromDetail(detail: StoryDetail): GenerateInput {
+  const input: GenerateInput = {
+    ageBand: detail.ageBand,
+    mode: detail.mode,
+    regenerate: true,
+  }
+  const inspiration = (detail.inspiration ?? '').trim()
+  if (detail.mode === 'inspiration' && inspiration.length > 0) {
+    input.inspiration = inspiration
+  }
+  return input
+}
+
 export function Studio(props: StudioProps) {
   const { onBack, onLibraryChanged, onOpenStory, onOpenSettings } = props
 
   const [screen, setScreen] = useState<StudioScreen>('input')
   const [ageBand, setAgeBand] = useState<AgeBand>('6-7')
   const [inspiration, setInspiration] = useState('')
+  /** 随机惊喜方向与主角类型：本次创作台会话内保留（换一篇/修改灵感不丢），不跨重启。 */
+  const [preferredTags, setPreferredTags] = useState<ThemeTagName[]>([])
+  const [protagonistType, setProtagonistType] = useState<ProtagonistType>(PROTAGONIST_TYPE_DEFAULT)
   const [lastMode, setLastMode] = useState<GenerationMode | null>(null)
   const [starting, setStarting] = useState(false)
   const [phase, setPhase] = useState<GenerationPhase>('generating')
@@ -131,14 +205,21 @@ export function Studio(props: StudioProps) {
   const [printSession, setPrintSession] = useState<PrintSessionView | null>(null)
   const [printLoading, setPrintLoading] = useState(false)
   const [printNotice, setPrintNotice] = useState<string | null>(null)
+  /** 本次运行起点（含重试）；null 表示不在计时。 */
+  const [runStartedAt, setRunStartedAt] = useState<number | null>(null)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  /** 恢复入口：挂载时查询到的未完成会话；null 表示没有。 */
+  const [recovery, setRecovery] = useState<ActiveGenerationView | null>(null)
+  const [recoveryQuery, setRecoveryQuery] = useState<RecoveryQueryState>('loading')
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null)
+  const [recoveryActionError, setRecoveryActionError] = useState<string | null>(null)
+  const [recoveryBusy, setRecoveryBusy] = useState(false)
 
   const activeRef = useRef<ActiveGeneration | null>(null)
   const slotsRef = useRef<IllustrationSlot[]>([])
   const startingRef = useRef(false)
   const startLockRef = useRef(false)
   const bufferedEventsRef = useRef<GenerationEvent[]>([])
-  const ageTouchedRef = useRef(false)
-  const ageWriteChainRef = useRef<Promise<void>>(Promise.resolve())
   const pinyinVisibleRef = useRef(true)
   const callbacksRef = useRef({ onBack, onLibraryChanged, onOpenStory, onOpenSettings })
   callbacksRef.current = { onBack, onLibraryChanged, onOpenStory, onOpenSettings }
@@ -190,17 +271,20 @@ export function Studio(props: StudioProps) {
         setPhase(event.phase)
         return
       case 'illustration':
-        applySlots(applyIllustrationEvent(slotsRef.current, event))
+        applySlots(applyIllustrationEvent(slotsRef.current, event, Date.now()))
         return
       case 'done':
         activeRef.current = null
         setConfirmIntent(null)
+        setRecovery(null)
+        setRunStartedAt(null)
         setScreen('preview')
         setPreview({
           summary: event.story,
           detail: null,
           detailError: null,
           skipped: countSkippedSlots(slotsRef.current),
+          input: generationInputOf(active),
         })
         callbacksRef.current.onLibraryChanged()
         void loadPreviewDetail(event.story.id)
@@ -209,6 +293,8 @@ export function Studio(props: StudioProps) {
         setConfirmIntent(null)
         setFailure({
           stage: event.stage,
+          reason: event.reason,
+          elapsedMs: event.elapsedMs,
           message: safeServiceMessage(event.error.message),
           missing: describeMissingSettings(event.error.details),
         })
@@ -218,6 +304,8 @@ export function Studio(props: StudioProps) {
       case 'cancelled':
         activeRef.current = null
         setConfirmIntent(null)
+        setRecovery(null)
+        setRunStartedAt(null)
         setPhase('generating')
         setFailure(null)
         setFailureActionError(null)
@@ -234,6 +322,36 @@ export function Studio(props: StudioProps) {
     return unsubscribe
   }, [])
 
+  // 恢复入口：挂载时查询一次未完成会话（spec §5）；查询失败按无会话处理。
+  const queryActiveGeneration = async (): Promise<void> => {
+    setRecoveryQuery('loading')
+    setRecoveryNotice(null)
+    try {
+      const view = await call(() => window.storiette.getActiveGeneration())
+      setRecovery(view)
+      setRecoveryQuery('done')
+    } catch (error) {
+      console.warn('[studio] getActiveGeneration 失败', codeFromError(error))
+      setRecovery(null)
+      setRecoveryQuery('error')
+      setRecoveryNotice(RECOVERY_QUERY_FAILED_NOTICE)
+    }
+  }
+
+  useEffect(() => {
+    void queryActiveGeneration()
+    // 只在挂载时查询；失败后的重试由横幅按钮触发。
+  }, [])
+
+  // 生成中每秒刷新本地已耗时；离开生成态或卸载时清理，避免定时器泄漏。
+  useEffect(() => {
+    if (screen !== 'generating' || runStartedAt === null) {
+      return
+    }
+    const timer = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [screen, runStartedAt])
+
   useEffect(() => {
     let disposed = false
     call(() => window.storiette.getSettings())
@@ -242,50 +360,24 @@ export function Studio(props: StudioProps) {
           return
         }
         pinyinVisibleRef.current = settings.reader.pinyinVisible
-        if (!ageTouchedRef.current) {
-          setAgeBand(settings.studio.lastAgeBand)
-        }
       })
       .catch((error: unknown) => {
         if (disposed) {
           return
         }
         console.warn('[studio] settings:get 失败', codeFromError(error))
-        setSettingsNotice('读取偏好失败，已使用默认年龄带；不影响创作。')
+        setSettingsNotice('读取偏好失败，已使用默认设置；不影响创作。')
       })
     return () => {
       disposed = true
     }
   }, [])
 
-  const persistAgeBand = async (band: AgeBand): Promise<void> => {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        await call(() => window.storiette.updateSettings({ studio: { lastAgeBand: band } }))
-        setSettingsNotice(null)
-        return
-      } catch (error) {
-        if (attempt === 0) {
-          continue
-        }
-        console.warn('[studio] settings:update lastAgeBand 失败', codeFromError(error))
-        setSettingsNotice('年龄带偏好暂时无法保存；本次创作不受影响。')
-      }
-    }
-  }
-
-  /** 连续切换时串行写库，保证「最后一次选择」是最终落库值。 */
-  const queueAgeBandWrite = (band: AgeBand): void => {
-    ageWriteChainRef.current = ageWriteChainRef.current.then(() => persistAgeBand(band))
-  }
-
   const changeAgeBand = (next: AgeBand): void => {
     if (screen !== 'input' || starting || next === ageBand) {
       return
     }
     setAgeBand(next)
-    ageTouchedRef.current = true
-    queueAgeBandWrite(next)
   }
 
   const startGeneration = async (
@@ -301,16 +393,25 @@ export function Studio(props: StudioProps) {
     setStarting(true)
     setStartError(null)
     setPrintNotice(null)
+    const startedAt = Date.now()
+    setRunStartedAt(startedAt)
+    setNowMs(startedAt)
 
     try {
       const result = await call(() => window.storiette.generate(input))
       const active: ActiveGeneration = {
+        source: 'started',
         id: result.generationId,
         ageBand: input.ageBand,
         mode: input.mode,
         inspiration: sourceInspiration,
+        preferredTags: input.preferredTags ?? [],
+        protagonistType: input.protagonistType ?? PROTAGONIST_TYPE_DEFAULT,
       }
       activeRef.current = active
+      setRecovery(null)
+      setRecoveryNotice(null)
+      setRecoveryActionError(null)
       resetSlotState()
       setFailure(null)
       setFailureActionError(null)
@@ -329,6 +430,7 @@ export function Studio(props: StudioProps) {
     } catch (error) {
       startingRef.current = false
       bufferedEventsRef.current = []
+      setRunStartedAt(null)
       if (error instanceof IpcCallError) {
         setStartError({
           message: safeServiceMessage(error.message),
@@ -361,7 +463,22 @@ export function Studio(props: StudioProps) {
     if (starting) {
       return
     }
-    void startGeneration({ ageBand, mode: 'surprise' }, '')
+    const input: GenerateInput = { ageBand, mode: 'surprise' }
+    if (preferredTags.length > 0) {
+      input.preferredTags = [...preferredTags]
+    }
+    if (protagonistType !== PROTAGONIST_TYPE_DEFAULT) {
+      input.protagonistType = protagonistType
+    }
+    void startGeneration(input, '')
+  }
+
+  const toggleDirection = (tag: ThemeTagName): void => {
+    setPreferredTags((current) => togglePreferredTag(current, tag))
+  }
+
+  const clearDirection = (): void => {
+    setPreferredTags([])
   }
 
   const cancelActiveSession = async (): Promise<void> => {
@@ -380,18 +497,113 @@ export function Studio(props: StudioProps) {
         activeRef.current = null
         resetSlotState()
       }
+      setRunStartedAt(null)
+    }
+  }
+
+  /**
+   * 恢复入口与「返回输入」共用的结果清理：槽位、失败与失败动作错误。
+   * 取消恢复只回输入屏，不碰预览与启动错误。
+   */
+  const clearRunResults = (): void => {
+    resetSlotState()
+    setFailure(null)
+    setFailureActionError(null)
+  }
+
+  /**
+   * 回到「可重新开始」的视图基线（spec §5）：在清理结果之外，连同上一次的
+   * 成品预览与启动错误；屏幕、阶段与计时由调用方收尾。
+   */
+  const resetRunView = (): void => {
+    clearRunResults()
+    setPreview(null)
+    setStartError(null)
+  }
+
+  /** 接管恢复的会话：清干净旧视图后进入生成屏；历史槽位与耗时都不补发。 */
+  const enterRecoveredGeneration = (nextPhase: GenerationPhase): void => {
+    resetRunView()
+    setPhase(nextPhase)
+    setRecovery(null)
+    setScreen('generating')
+  }
+
+  /** 继续等待：接管进行中会话的生成屏；历史槽位与耗时都不补发。 */
+  const resumeRecovery = (): void => {
+    if (recovery === null || recovery.phase === 'failed' || recoveryBusy) {
+      return
+    }
+    const startedAt = Date.now()
+    setRunStartedAt(startedAt)
+    setNowMs(startedAt)
+    activeRef.current = { source: 'recovered', id: recovery.generationId }
+    enterRecoveredGeneration(recovery.phase)
+    setLastMode(null)
+    setRecoveryActionError(null)
+  }
+
+  /** 恢复的失败会话重试：复用原会话；失败事件会带来新的失败原因。 */
+  const retryRecovery = async (): Promise<void> => {
+    if (recovery === null || recovery.phase !== 'failed' || recoveryBusy) {
+      return
+    }
+    const generationId = recovery.generationId
+    const stage = recovery.failureStage
+    setRecoveryBusy(true)
+    setRecoveryActionError(null)
+    const startedAt = Date.now()
+    setRunStartedAt(startedAt)
+    setNowMs(startedAt)
+    try {
+      await call(() => window.storiette.retryGeneration({ generationId }))
+      activeRef.current = { source: 'recovered', id: generationId }
+      enterRecoveredGeneration(stage === 'illustration' ? 'illustrating' : 'generating')
+    } catch (error) {
+      setRunStartedAt(null)
+      setRecoveryActionError(messageFromError(error))
+    } finally {
+      setRecoveryBusy(false)
+    }
+  }
+
+  /** 恢复横幅里的取消：清理临时文件并释放会话；已终态视为完成。 */
+  const cancelRecovery = async (): Promise<void> => {
+    if (recovery === null || recoveryBusy) {
+      return
+    }
+    const generationId = recovery.generationId
+    setRecoveryBusy(true)
+    setRecoveryActionError(null)
+    try {
+      await call(() => window.storiette.cancelGeneration({ generationId }))
+      setRecovery(null)
+      clearRunResults()
+      setScreen('input')
+      setPhase('generating')
+      setRunStartedAt(null)
+    } catch (error) {
+      const code = codeFromError(error)
+      if (code === 'E_NOT_FOUND' || code === 'E_CANCELLED') {
+        // 会话已结束（例如恰好完成入库）：横幅失去意义，直接清掉。
+        setRecovery(null)
+        return
+      }
+      setRecoveryActionError(messageFromError(error))
+    } finally {
+      setRecoveryBusy(false)
     }
   }
 
   const resetToInput = (): void => {
     setScreen('input')
     setPhase('generating')
-    resetSlotState()
-    setFailure(null)
-    setFailureActionError(null)
-    setPreview(null)
-    setStartError(null)
+    setRunStartedAt(null)
+    resetRunView()
     setPrintNotice(null)
+    setRecovery(null)
+    setRecoveryNotice(null)
+    setRecoveryActionError(null)
   }
 
   const resolveConfirm = async (): Promise<void> => {
@@ -443,6 +655,10 @@ export function Studio(props: StudioProps) {
     }
     setRetrying(true)
     setFailureActionError(null)
+    // 重试开启新的一次运行：本地计时与后端的本次运行起点同步重置。
+    const startedAt = Date.now()
+    setRunStartedAt(startedAt)
+    setNowMs(startedAt)
     try {
       await call(() => window.storiette.retryGeneration({ generationId: active.id }))
       if (currentFailure.stage === 'illustration') {
@@ -467,14 +683,14 @@ export function Studio(props: StudioProps) {
     const active = activeRef.current
     setEditing(true)
     await cancelActiveSession()
-    if (active !== null) {
+    if (active !== null && active.source === 'started') {
       setAgeBand(active.ageBand)
-      ageTouchedRef.current = true
       setLastMode(active.mode)
       setInspiration(active.mode === 'inspiration' ? active.inspiration : '')
     }
     setScreen('input')
     setPhase('generating')
+    setRunStartedAt(null)
     setFailure(null)
     setFailureActionError(null)
     setStartError(null)
@@ -523,20 +739,23 @@ export function Studio(props: StudioProps) {
   }
 
   const regenerate = (): void => {
-    const detail = preview?.detail
-    if (detail === null || detail === undefined || starting) {
+    const current = preview
+    if (current === null || starting) {
       return
     }
-    const text = detail.mode === 'inspiration' ? (detail.inspiration ?? '').trim() : ''
-    const input: GenerateInput = {
-      ageBand: detail.ageBand,
-      mode: detail.mode,
-      regenerate: true,
+    // 优先复用本次生成输入快照（含方向）；恢复的会话没有快照时退回成品元数据。
+    const detail = current.detail
+    const base: GenerateInput | null =
+      current.input !== null
+        ? { ...current.input, regenerate: true }
+        : detail === null
+          ? null
+          : regenerateInputFromDetail(detail)
+    if (base === null) {
+      return
     }
-    if (detail.mode === 'inspiration' && text.length > 0) {
-      input.inspiration = text
-    }
-    void startGeneration(input, text)
+    const text = base.mode === 'inspiration' ? (base.inspiration ?? '').trim() : ''
+    void startGeneration(base, text)
   }
 
   const openPrint = async (): Promise<void> => {
@@ -597,8 +816,28 @@ export function Studio(props: StudioProps) {
             lastMode={lastMode}
             settingsNotice={settingsNotice}
             startError={startError}
+            recovery={recovery}
+            recoveryChecking={recoveryQuery === 'loading'}
+            recoveryNotice={recoveryNotice}
+            recoveryActionError={recoveryActionError}
+            recoveryBusy={recoveryBusy}
+            creationDisabled={
+              !canStartCreation({
+                query: recoveryQuery,
+                hasUnfinishedSession: recovery !== null,
+              })
+            }
+            onResumeRecovery={resumeRecovery}
+            onRetryRecovery={() => void retryRecovery()}
+            onCancelRecovery={() => void cancelRecovery()}
+            onRetryRecoveryQuery={() => void queryActiveGeneration()}
             onAgeBandChange={changeAgeBand}
             onInspirationChange={setInspiration}
+            preferredTags={preferredTags}
+            onTogglePreferredTag={toggleDirection}
+            onClearPreferredTags={clearDirection}
+            protagonistType={protagonistType}
+            onProtagonistTypeChange={setProtagonistType}
             onCreateFromInspiration={createFromInspiration}
             onCreateSurprise={createSurprise}
             onOpenSettings={() => callbacksRef.current.onOpenSettings()}
@@ -613,6 +852,8 @@ export function Studio(props: StudioProps) {
             slotBusy={slotBusy}
             slotErrors={slotErrors}
             leaving={leaving}
+            runStartedAt={runStartedAt}
+            nowMs={nowMs}
             onCancel={() => setConfirmIntent('input')}
             onRetrySlot={(sceneIndex) => void runSlotCommand(sceneIndex, 'retry')}
             onSkipSlot={(sceneIndex) => void runSlotCommand(sceneIndex, 'skip')}
@@ -656,11 +897,20 @@ export function Studio(props: StudioProps) {
 
       {confirmIntent !== null ? (
         <ConfirmDialog
-          intent={confirmIntent}
-          leaving={leaving}
-          onStay={() => setConfirmIntent(null)}
+          title={confirmIntent === 'library' ? '离开创作台？' : '取消本次创作？'}
+          cancelLabel="继续创作"
+          confirmLabel={
+            leaving ? '正在取消…' : confirmIntent === 'library' ? '离开并取消' : '取消本次创作'
+          }
+          busy={leaving}
+          testId="leave-confirm"
+          cancelTestId="confirm-cancel"
+          confirmTestId="confirm-leave"
+          onCancel={() => setConfirmIntent(null)}
           onConfirm={() => void resolveConfirm()}
-        />
+        >
+          <p>进行中的生成会被取消，已生成一半的内容不会保存。</p>
+        </ConfirmDialog>
       ) : null}
 
       {printSession !== null ? (
@@ -681,8 +931,23 @@ interface InputScreenProps {
   lastMode: GenerationMode | null
   settingsNotice: string | null
   startError: StartErrorView | null
+  recovery: ActiveGenerationView | null
+  recoveryChecking: boolean
+  recoveryNotice: string | null
+  recoveryActionError: string | null
+  recoveryBusy: boolean
+  creationDisabled: boolean
+  onResumeRecovery(): void
+  onRetryRecovery(): void
+  onCancelRecovery(): void
+  onRetryRecoveryQuery(): void
   onAgeBandChange(band: AgeBand): void
   onInspirationChange(value: string): void
+  preferredTags: readonly ThemeTagName[]
+  onTogglePreferredTag(tag: ThemeTagName): void
+  onClearPreferredTags(): void
+  protagonistType: ProtagonistType
+  onProtagonistTypeChange(type: ProtagonistType): void
   onCreateFromInspiration(): void
   onCreateSurprise(): void
   onOpenSettings(): void
@@ -700,8 +965,39 @@ function InputScreen(props: InputScreenProps) {
     >
       <h1 className="font-story text-xl text-ink">写一篇新故事</h1>
       <p className="mt-1 text-sm text-muted">
-        先选年龄带，再给一个灵感；留空交给随机惊喜，由模型自选题材。
+        先选年龄带，再给一个灵感；留空就走随机惊喜，由种子池挑角色、场景和物件。
       </p>
+
+      {props.recovery !== null ? (
+        <RecoveryBanner
+          view={props.recovery}
+          busy={props.recoveryBusy}
+          error={props.recoveryActionError}
+          onResume={props.onResumeRecovery}
+          onRetry={props.onRetryRecovery}
+          onCancel={props.onCancelRecovery}
+        />
+      ) : null}
+
+      {props.recoveryChecking && props.recovery === null ? (
+        <p role="status" data-testid="recovery-checking" className="mt-3 text-xs text-muted">
+          正在确认上次的创作…
+        </p>
+      ) : null}
+
+      {props.recoveryNotice !== null ? (
+        <div role="status" data-testid="recovery-notice" className={`mt-3 ${WARNING_BOX}`}>
+          <p>{props.recoveryNotice}</p>
+          <button
+            type="button"
+            data-testid="recovery-query-retry"
+            onClick={props.onRetryRecoveryQuery}
+            className={`mt-2 ${SMALL_BUTTON}`}
+          >
+            {RECOVERY_QUERY_RETRY_LABEL}
+          </button>
+        </div>
+      ) : null}
 
       <fieldset className="mt-5">
         <legend className="text-xs font-medium text-muted">年龄带</legend>
@@ -775,11 +1071,101 @@ function InputScreen(props: InputScreenProps) {
         </p>
       ) : null}
 
+      <details
+        data-testid="preferred-tags"
+        className="mt-4 rounded-xl border border-line bg-paper px-4 py-3"
+      >
+        <summary
+          data-testid="preferred-tags-summary"
+          className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs text-muted"
+        >
+          <span className="font-medium text-ink">给随机惊喜一点方向（可选）</span>
+          <span data-testid="preferred-tag-count" className="tabular-nums">
+            {preferredTagsCountLabel(props.preferredTags)}
+          </span>
+        </summary>
+        <p className="mt-2 text-[11px] leading-5 text-muted">
+          主标签从所选里抽；其余所选作为「倾向主题」软提示，不强制。只影响随机惊喜。
+        </p>
+        {MOTIF_CLUSTERS.map((cluster) => (
+          <fieldset key={cluster.name} className="mt-3">
+            <legend className="text-[11px] font-medium text-muted">{cluster.name}</legend>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {cluster.tags.map((tag) => {
+                const selected = props.preferredTags.includes(tag)
+                const full = props.preferredTags.length >= MAX_PREFERRED_TAGS && !selected
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    data-testid="preferred-tag"
+                    data-tag={tag}
+                    aria-pressed={selected}
+                    disabled={full || props.starting}
+                    onClick={() => props.onTogglePreferredTag(tag)}
+                    className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                      selected
+                        ? 'border-accent bg-accent/10 text-accent'
+                        : 'border-line text-muted hover:border-ink hover:text-ink'
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
+        ))}
+        {props.preferredTags.length > 0 ? (
+          <button
+            type="button"
+            data-testid="preferred-tags-clear"
+            disabled={props.starting}
+            onClick={props.onClearPreferredTags}
+            className={`mt-3 ${SMALL_BUTTON}`}
+          >
+            清除方向
+          </button>
+        ) : null}
+      </details>
+
+      <fieldset className="mt-3 rounded-xl border border-line bg-paper px-4 py-3">
+        <legend className="text-xs font-medium text-muted">随机惊喜的主角</legend>
+        <div
+          role="group"
+          aria-label="主角类型"
+          className="mt-2 inline-flex rounded-full border border-line bg-paper p-1"
+        >
+          {PROTAGONIST_TYPE_OPTIONS.map((option) => {
+            const selected = props.protagonistType === option.value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                data-testid="protagonist-type"
+                data-type={option.value}
+                aria-pressed={selected}
+                disabled={props.starting}
+                onClick={() => props.onProtagonistTypeChange(option.value)}
+                className={`rounded-full px-4 py-1.5 text-sm transition-colors disabled:cursor-not-allowed ${
+                  selected ? 'bg-ink text-white' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {option.label}
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-2 text-[11px] leading-5 text-muted">
+          默认不限。人类只从 16 个人类角色里抽，动物只从 24 个动物角色里抽；只影响随机惊喜。
+        </p>
+      </fieldset>
+
       <div className="mt-5 flex flex-wrap gap-3">
         <button
           type="button"
           data-testid="inspiration-create"
-          disabled={!canCreate || props.starting}
+          disabled={!canCreate || props.starting || props.creationDisabled}
           onClick={props.onCreateFromInspiration}
           className={PRIMARY_BUTTON}
         >
@@ -788,11 +1174,69 @@ function InputScreen(props: InputScreenProps) {
         <button
           type="button"
           data-testid="surprise-create"
-          disabled={props.starting}
+          disabled={props.starting || props.creationDisabled}
           onClick={props.onCreateSurprise}
           className={SECONDARY_BUTTON}
         >
           随机惊喜
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function RecoveryBanner({
+  view,
+  busy,
+  error,
+  onResume,
+  onRetry,
+  onCancel,
+}: {
+  view: ActiveGenerationView
+  busy: boolean
+  error: string | null
+  onResume(): void
+  onRetry(): void
+  onCancel(): void
+}) {
+  const banner = recoveryBanner(view)
+  return (
+    <div
+      role="status"
+      data-testid="recovery-banner"
+      data-kind={banner.kind}
+      className={`mt-4 ${WARNING_BOX}`}
+    >
+      <p data-testid="recovery-title" className="font-medium">
+        {banner.title}
+      </p>
+      <p data-testid="recovery-detail" className="mt-1 text-xs">
+        {banner.detail}
+      </p>
+      {error !== null ? (
+        <p role="alert" data-testid="recovery-error" className="mt-1 text-xs">
+          {error}
+        </p>
+      ) : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          data-testid="recovery-primary"
+          disabled={busy}
+          onClick={banner.kind === 'running' ? onResume : onRetry}
+          className={SMALL_BUTTON}
+        >
+          {banner.primaryLabel}
+        </button>
+        <button
+          type="button"
+          data-testid="recovery-cancel"
+          disabled={busy}
+          onClick={onCancel}
+          className={SMALL_BUTTON}
+        >
+          {banner.cancelLabel}
         </button>
       </div>
     </div>
@@ -835,6 +1279,8 @@ interface GeneratingScreenProps {
   slotBusy: ReadonlySet<number>
   slotErrors: Readonly<Record<number, string>>
   leaving: boolean
+  runStartedAt: number | null
+  nowMs: number
   onCancel(): void
   onRetrySlot(sceneIndex: number): void
   onSkipSlot(sceneIndex: number): void
@@ -855,6 +1301,8 @@ function progressStepIndex(phase: GenerationPhase): number {
 function GeneratingScreen(props: GeneratingScreenProps) {
   const { active, phase, slots } = props
   const currentStep = progressStepIndex(phase)
+  const elapsedMs = props.runStartedAt === null ? 0 : Math.max(0, props.nowMs - props.runStartedAt)
+  const progress = illustrationProgress(slots)
 
   return (
     <div
@@ -870,11 +1318,20 @@ function GeneratingScreen(props: GeneratingScreenProps) {
           {phaseLabel(phase)}
         </h1>
       </div>
-      <p className="mt-2 text-sm text-muted">
-        {active.mode === 'inspiration'
-          ? `灵感：${active.inspiration}`
-          : '随机惊喜：由模型自选题材。'}
+      <p data-testid="studio-summary" className="mt-2 text-sm text-muted">
+        {generationSummaryText(active.source === 'recovered' ? { recovered: true } : active)}
       </p>
+      <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+        <span data-testid="studio-waiting">{waitObjectLabel(phase)}</span>
+        <span data-testid="studio-elapsed" className="tabular-nums">
+          已用时 {formatElapsed(elapsedMs)}
+        </span>
+      </p>
+      {isSlowTextWait(phase, elapsedMs) ? (
+        <p role="status" data-testid="slow-text-note" className={`mt-3 ${WARNING_BOX}`}>
+          {SLOW_TEXT_WAIT_MESSAGE}
+        </p>
+      ) : null}
       <ol
         aria-hidden="true"
         className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-muted"
@@ -912,19 +1369,30 @@ function GeneratingScreen(props: GeneratingScreenProps) {
               准备中…
             </p>
           ) : (
-            <div className="illustration-slots mt-2">
-              {slots.map((slot) => (
-                <SlotCard
-                  key={slot.sceneIndex}
-                  slot={slot}
-                  busy={props.slotBusy.has(slot.sceneIndex)}
-                  error={props.slotErrors[slot.sceneIndex]}
-                  canSkip={canSkipIllustration(slots, slot.sceneIndex)}
-                  onRetry={() => props.onRetrySlot(slot.sceneIndex)}
-                  onSkip={() => props.onSkipSlot(slot.sceneIndex)}
-                />
-              ))}
-            </div>
+            <>
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                <span data-testid="slot-progress" className="tabular-nums">
+                  {illustrationProgressText(slots)}
+                </span>
+                {progress.skipped > 0 ? (
+                  <span data-testid="slot-skipped">已跳过 {progress.skipped} 张</span>
+                ) : null}
+              </p>
+              <div className="illustration-slots mt-2">
+                {slots.map((slot) => (
+                  <SlotCard
+                    key={slot.sceneIndex}
+                    slot={slot}
+                    now={props.nowMs}
+                    busy={props.slotBusy.has(slot.sceneIndex)}
+                    error={props.slotErrors[slot.sceneIndex]}
+                    canSkip={canSkipIllustration(slots, slot.sceneIndex)}
+                    onRetry={() => props.onRetrySlot(slot.sceneIndex)}
+                    onSkip={() => props.onSkipSlot(slot.sceneIndex)}
+                  />
+                ))}
+              </div>
+            </>
           )}
         </section>
       ) : null}
@@ -954,6 +1422,7 @@ const SLOT_TONES: Record<IllustrationStatus, string> = {
 
 function SlotCard({
   slot,
+  now,
   busy,
   error,
   canSkip,
@@ -961,12 +1430,15 @@ function SlotCard({
   onSkip,
 }: {
   slot: IllustrationSlot
+  now: number
   busy: boolean
   error?: string
   canSkip: boolean
   onRetry(): void
   onSkip(): void
 }) {
+  const elapsed = slotElapsedMs(slot, now)
+
   return (
     <article
       data-testid="illustration-slot"
@@ -979,7 +1451,14 @@ function SlotCard({
         <span className="font-medium text-ink">插图 {slot.sceneIndex + 1}</span>
         <span className={SLOT_TONES[slot.status]}>{SLOT_STATUS_LABELS[slot.status]}</span>
       </div>
-      <p className="mt-1 text-[11px] tabular-nums text-muted">第 {slot.attempt} 次</p>
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] tabular-nums text-muted">
+        <span>第 {slot.attempt} 次</span>
+        {elapsed !== null ? (
+          <span data-testid="slot-elapsed">
+            {slot.status === 'generating' ? '已用' : '本次用时'} {formatElapsed(elapsed)}
+          </span>
+        ) : null}
+      </p>
       {slot.status === 'failed' && slot.message !== undefined ? (
         <p data-testid="slot-message" className="mt-1.5 text-xs text-[#8a4b24]">
           {safeServiceMessage(slot.message)}
@@ -1142,7 +1621,7 @@ function PreviewScreen(props: PreviewScreenProps) {
               </button>
             </div>
             <p className="mt-3 text-[11px] leading-5 text-muted">
-              换一篇会保留这篇故事，并沿用相同的年龄带与模式。
+              换一篇会保留这篇故事，并沿用相同的年龄带、模式、主题方向与主角类型（若有）。
             </p>
             {props.printNotice !== null ? (
               <p role="status" className="mt-3 text-xs text-muted">
@@ -1242,6 +1721,17 @@ function FailedScreen(props: FailedScreenProps) {
         </span>
         阶段。
       </p>
+      <p className="mt-1 text-xs text-muted">
+        原因：
+        <span data-testid="failure-reason" className="font-medium text-ink">
+          {failureReasonLabel(failure.reason)}
+        </span>
+        <span aria-hidden="true"> · </span>
+        本次用时
+        <span data-testid="failure-elapsed" className="ml-1 tabular-nums">
+          {formatElapsed(failure.elapsedMs)}
+        </span>
+      </p>
       <p role="alert" data-testid="failure-message" className={`mt-3 ${WARNING_BOX}`}>
         {failure.message}
       </p>
@@ -1287,55 +1777,6 @@ function FailedScreen(props: FailedScreenProps) {
         >
           前往设置
         </button>
-      </div>
-    </div>
-  )
-}
-
-function ConfirmDialog({
-  intent,
-  leaving,
-  onStay,
-  onConfirm,
-}: {
-  intent: ConfirmIntent
-  leaving: boolean
-  onStay(): void
-  onConfirm(): void
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-6">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="studio-confirm-title"
-        data-testid="leave-confirm"
-        className="w-full max-w-sm rounded-2xl border border-line bg-card px-6 py-5 shadow-xl"
-      >
-        <h2 id="studio-confirm-title" className="font-story text-lg text-ink">
-          {intent === 'library' ? '离开创作台？' : '取消本次创作？'}
-        </h2>
-        <p className="mt-2 text-sm text-muted">进行中的生成会被取消，已生成一半的内容不会保存。</p>
-        <div className="mt-5 flex justify-end gap-3">
-          <button
-            type="button"
-            data-testid="confirm-cancel"
-            onClick={onStay}
-            disabled={leaving}
-            className={SECONDARY_BUTTON}
-          >
-            继续创作
-          </button>
-          <button
-            type="button"
-            data-testid="confirm-leave"
-            onClick={onConfirm}
-            disabled={leaving}
-            className={PRIMARY_BUTTON}
-          >
-            {leaving ? '正在取消…' : intent === 'library' ? '离开并取消' : '取消本次创作'}
-          </button>
-        </div>
       </div>
     </div>
   )

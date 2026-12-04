@@ -22,6 +22,7 @@ function makeStory(overrides: Partial<StoryRecord> = {}): StoryRecord {
     subTags: ['友谊', '诚实'],
     endingForm: '物件式',
     wordCount: 420,
+    preferredTags: null,
     textModel: 'deepseek-v4-flash',
     imageModel: 'wan2.7-image',
     promptVersion: '1',
@@ -258,6 +259,37 @@ describe('recent 与 listAllForExport', () => {
   })
 })
 
+describe('preferred_tags_json（spec §4）', () => {
+  it('带方向的记录写入 JSON 字符串，导出读取原样 round-trip', async () => {
+    await repository.insertStory(makeStory({ preferredTags: ['勇气', '好奇心'] }), [
+      makeIllustration(),
+    ])
+
+    expect(
+      db.prepare('SELECT preferred_tags_json FROM stories WHERE id = ?').get('story-a'),
+    ).toEqual({ preferred_tags_json: '["勇气","好奇心"]' })
+    const records = await repository.listAllForExport()
+    expect(records[0]?.story.preferredTags).toEqual(['勇气', '好奇心'])
+  })
+
+  it('无方向写 NULL，读回 null', async () => {
+    await repository.insertStory(makeStory(), [makeIllustration()])
+
+    expect(
+      db.prepare('SELECT preferred_tags_json FROM stories WHERE id = ?').get('story-a'),
+    ).toEqual({ preferred_tags_json: null })
+    const records = await repository.listAllForExport()
+    expect(records[0]?.story.preferredTags).toBeNull()
+  })
+
+  it('坏 JSON 一律视为 E_DB：导出读取方向列', async () => {
+    await repository.insertStory(makeStory({ preferredTags: ['勇气'] }), [makeIllustration()])
+    db.prepare("UPDATE stories SET preferred_tags_json = 'not-json' WHERE id = ?").run('story-a')
+
+    await expect(repository.listAllForExport()).rejects.toMatchObject({ code: 'E_DB' })
+  })
+})
+
 describe('约束与级联', () => {
   it('重复故事 id 被拒绝，已有故事不被覆盖', async () => {
     await repository.insertStory(makeStory(), [makeIllustration()])
@@ -304,6 +336,41 @@ describe('约束与级联', () => {
     expect(await repository.exists('story-a')).toBe(false)
     expect(db.prepare('SELECT COUNT(*) AS count FROM story_illustrations').get()).toEqual({
       count: 0,
+    })
+  })
+})
+
+describe('deleteStory', () => {
+  it('删除故事行并级联删除插图行，其他故事不受影响', async () => {
+    await seedTwoStories()
+
+    await repository.deleteStory('story-a')
+
+    expect(await repository.exists('story-a')).toBe(false)
+    expect(await repository.exists('story-b')).toBe(true)
+    expect(db.prepare('SELECT story_id FROM story_illustrations ORDER BY story_id').all()).toEqual([
+      { story_id: 'story-b' },
+    ])
+    expect((await repository.list({})).map((summary) => summary.id)).toEqual(['story-b'])
+    await expect(repository.load('story-a')).rejects.toMatchObject({ code: 'E_NOT_FOUND' })
+  })
+
+  it('未知 id 抛 E_NOT_FOUND，不误删其他故事', async () => {
+    await seedTwoStories()
+
+    await expect(repository.deleteStory('story-missing')).rejects.toMatchObject({
+      code: 'E_NOT_FOUND',
+      message: '故事不存在',
+    })
+    expect((await repository.list({})).map((summary) => summary.id)).toEqual(['story-b', 'story-a'])
+  })
+
+  it('重复删除同一 id 第二次抛 E_NOT_FOUND', async () => {
+    await repository.insertStory(makeStory(), [makeIllustration()])
+
+    await repository.deleteStory('story-a')
+    await expect(repository.deleteStory('story-a')).rejects.toMatchObject({
+      code: 'E_NOT_FOUND',
     })
   })
 })

@@ -1,13 +1,17 @@
 import type { TempIllustration } from '../contracts/ports'
 import { ERROR_CODES, serviceError } from '../contracts/errors'
+import type { ServiceError } from '../contracts/errors'
 import type {
   AgeBand,
   FailureStage,
   GenerationMode,
   GenerationPhase,
   IllustrationStatus,
+  ProtagonistType,
   StoryDigest,
 } from '../contracts/types'
+import { parsePreferredTags, parseProtagonistType } from '../rules/generation-input'
+import type { ThemeTagName } from '../rules/tags'
 import type { Seed } from '../seed/types'
 import type { RawStoryOutput, ValidationIssue } from '../validation/types'
 
@@ -17,6 +21,16 @@ export interface NormalizedGenerateInput {
   mode: GenerationMode
   /** 灵感模式为 trim 后的原文；随机惊喜模式为 null。 */
   inspiration: string | null
+  /**
+   * 随机惊喜的主题方向（去重后 1–3 个）；未选或灵感模式为 null，
+   * 不写入会话的灵感输入、也不落库到灵感故事（spec §1、§3）。
+   */
+  preferredTags: ThemeTagName[] | null
+  /**
+   * 随机惊喜的主角类型；缺省与灵感模式都为 `any`（spec §1、§3）。
+   * 只过滤角色子池，不落库；实际结果由种子角色字符串审计。
+   */
+  protagonistType: ProtagonistType
   regenerate: boolean
 }
 
@@ -41,6 +55,8 @@ export interface SceneSlot {
   attempt: number
   temp?: TempIllustration
   message?: string
+  /** 内部：最后一次失败的结构化错误，仅用于整篇失败归因；不进事件。 */
+  error?: ServiceError
 }
 
 export type SessionPhase = GenerationPhase | 'done' | 'failed' | 'cancelled'
@@ -69,8 +85,14 @@ export interface GenerationSession {
   scenes: SceneSlot[]
   /** 文本客户端调用次数；日志与测试口径。 */
   textCalls: number
-  /** 会话创建时刻（毫秒），仅用于日志耗时。 */
+  /** 会话创建时刻（毫秒），仅用于日志耗时；与本次运行起点一致。 */
   startedAt: number
+  /**
+   * 本次运行起点（毫秒，注入时钟）：首次生成创建会话时设定，
+   * 每次 `retryGeneration` 开始时重置；单张插图重试/跳过不重置。
+   * `failed.elapsedMs` 与 `story.failed` 都从这里起算（spec §5）。
+   */
+  runStartedAt: number
   controller: AbortController
   /** 在途的文本/插图任务；取消时先等它们停产再删临时目录。 */
   inFlight: Set<Promise<unknown>>
@@ -88,7 +110,8 @@ const ALLOWED_TRANSITIONS: Record<SessionPhase, readonly SessionPhase[]> = {
   cancelled: [],
 }
 
-const AGE_BANDS: readonly AgeBand[] = ['6-7', '8-10']
+/** 新生成只允许三个新带；`'8-10'` 仅作旧值读取/导入/展示。 */
+const GENERATION_AGE_BANDS: readonly AgeBand[] = ['6-7', '8-9', '10-12']
 const MODES: readonly GenerationMode[] = ['surprise', 'inspiration']
 export const INSPIRATION_MAX_LENGTH = 100
 
@@ -98,6 +121,8 @@ export interface CreateSessionInput {
   config: StoryConfigSnapshot
   seed: Seed | null
   avoidList: StoryDigest[]
+  /** 注入时钟的当前毫秒；会话创建即本次运行起点。 */
+  runStartedAt: number
 }
 
 export function createSession(params: CreateSessionInput): GenerationSession {
@@ -113,7 +138,8 @@ export function createSession(params: CreateSessionInput): GenerationSession {
     lastRawOutput: null,
     scenes: [],
     textCalls: 0,
-    startedAt: Date.now(),
+    startedAt: params.runStartedAt,
+    runStartedAt: params.runStartedAt,
     controller: new AbortController(),
     inFlight: new Set(),
     saving: false,
@@ -148,8 +174,8 @@ export function normalizeGenerateInput(input: unknown): NormalizedGenerateInput 
 
   const record = input as Record<string, unknown>
   const ageBand = record['ageBand']
-  if (typeof ageBand !== 'string' || !AGE_BANDS.includes(ageBand as AgeBand)) {
-    throw invalidInputError('年龄带只能是 6-7 或 8-10')
+  if (typeof ageBand !== 'string' || !GENERATION_AGE_BANDS.includes(ageBand as AgeBand)) {
+    throw invalidInputError('年龄带只能是 6-7、8-9 或 10-12')
   }
 
   const mode = record['mode']
@@ -178,10 +204,16 @@ export function normalizeGenerateInput(input: unknown): NormalizedGenerateInput 
     inspiration = trimmed
   }
 
+  // 方向与主角类型先校验形状（两种模式都拒绝非法值），但只有随机惊喜写入会话。
+  const preferredTags = parsePreferredTags(record['preferredTags'])
+  const protagonistType = parseProtagonistType(record['protagonistType']) ?? 'any'
+
   return {
     ageBand: ageBand as AgeBand,
     mode: mode as GenerationMode,
     inspiration,
+    preferredTags: mode === 'surprise' ? preferredTags : null,
+    protagonistType: mode === 'surprise' ? protagonistType : 'any',
     regenerate: regenerate === true,
   }
 }

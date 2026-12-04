@@ -6,8 +6,13 @@ import { openDatabaseOrExit, resolveTestHooks } from './assembly'
 import {
   createBeforeQuitHandler,
   createGenerationTracker,
+  createMainTextClients,
   scheduleSweepAfterShow,
+  TEST_TEXT_TIMEOUT_MS,
 } from './assembly'
+import { DEFAULT_TEXT_TIMEOUT_MS } from './ai/text-client'
+import type { TextClientOptions } from './ai/text-client'
+import type { TextClient } from '@core/contracts/ports'
 import type { GenerationEvent } from '@core/contracts/types'
 
 const tempRoots: string[] = []
@@ -148,6 +153,8 @@ describe('生成会话跟踪', () => {
       type: 'failed',
       generationId: 'gen-1',
       stage: 'text',
+      reason: 'network',
+      elapsedMs: 1_000,
       error: { code: 'E_TEXT_API', message: '网络错误' },
       canRetry: true,
     })
@@ -300,6 +307,24 @@ describe('窗口显示后调度启动清扫', () => {
         reason: 'Error',
       }),
     )
+  })
+})
+
+describe('文本客户端装配', () => {
+  it('故事生成用默认 180 秒，测试连接用独立 30 秒实例', () => {
+    const logger = makeLogger()
+    const seen: TextClientOptions[] = []
+    const create = (options: TextClientOptions): TextClient => {
+      seen.push(options)
+      return { complete: async () => 'ok' }
+    }
+
+    const clients = createMainTextClients({ logger, create })
+
+    expect(seen).toEqual([{ logger }, { logger, timeoutMs: 30_000 }])
+    expect(TEST_TEXT_TIMEOUT_MS).toBe(30_000)
+    expect(TEST_TEXT_TIMEOUT_MS).toBeLessThan(DEFAULT_TEXT_TIMEOUT_MS)
+    expect(clients.story).not.toBe(clients.test)
   })
 })
 

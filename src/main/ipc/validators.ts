@@ -1,6 +1,7 @@
 import { ERROR_CODES, serviceError } from '@core/contracts/errors'
 import type { ServiceError } from '@core/contracts/errors'
 import type { InvokeChannel, InvokeInput } from '@core/contracts/ipc'
+import { parsePreferredTags, parseProtagonistType } from '@core/rules/generation-input'
 import type {
   AgeBand,
   BuildPrintDocumentInput,
@@ -28,7 +29,8 @@ import type {
 
 export const INSPIRATION_MAX_LENGTH = 100
 
-const AGE_BANDS: readonly AgeBand[] = ['6-7', '8-10']
+/** 新生成只允许三个新带；`'8-10'` 仅作旧值读取/导入/展示。 */
+const GENERATION_AGE_BANDS: readonly AgeBand[] = ['6-7', '8-9', '10-12']
 const MODES: readonly GenerationMode[] = ['surprise', 'inspiration']
 const PRINT_MODES: readonly PrintMode[] = ['system', 'pdf']
 const FONT_SIZES: readonly ReaderFontSize[] = ['s', 'm', 'l']
@@ -64,7 +66,7 @@ function assertKnownKeys(
 }
 
 function isAgeBand(value: unknown): value is AgeBand {
-  return typeof value === 'string' && (AGE_BANDS as readonly string[]).includes(value)
+  return typeof value === 'string' && (GENERATION_AGE_BANDS as readonly string[]).includes(value)
 }
 
 function isMode(value: unknown): value is GenerationMode {
@@ -74,11 +76,15 @@ function isMode(value: unknown): value is GenerationMode {
 /** `story:generate`：枚举、布尔与灵感 trim 后 1–100 字（灵感模式）。 */
 function validateGenerate(payload: unknown): GenerateInput {
   const record = asRecord(payload, '生成参数')
-  assertKnownKeys(record, ['ageBand', 'mode', 'inspiration', 'regenerate'], '故事生成参数')
+  assertKnownKeys(
+    record,
+    ['ageBand', 'mode', 'inspiration', 'preferredTags', 'protagonistType', 'regenerate'],
+    '故事生成参数',
+  )
 
   const ageBand = record['ageBand']
   if (!isAgeBand(ageBand)) {
-    throw invalidInput('年龄带只能是 6-7 或 8-10')
+    throw invalidInput('年龄带只能是 6-7、8-9 或 10-12')
   }
   const mode = record['mode']
   if (!isMode(mode)) {
@@ -106,6 +112,16 @@ function validateGenerate(payload: unknown): GenerateInput {
   } else if (inspiration !== undefined && typeof inspiration !== 'string') {
     // 随机惊喜模式忽略灵感内容，但仍拒绝非字符串，避免把对象透传到 service。
     throw invalidInput('灵感必须是字符串')
+  }
+
+  // 方向与主角类型先校验形状（两种模式都拒绝非法值），但只有随机惊喜透传到 service。
+  const preferredTags = parsePreferredTags(record['preferredTags'])
+  if (mode === 'surprise' && preferredTags !== null) {
+    input.preferredTags = preferredTags
+  }
+  const protagonistType = parseProtagonistType(record['protagonistType'])
+  if (mode === 'surprise' && protagonistType !== undefined) {
+    input.protagonistType = protagonistType
   }
 
   return input
@@ -210,7 +226,7 @@ function validatePrintRun(payload: unknown): PrintRunInput {
 /** `settings:update`：已知键、类型、枚举与密钥 string|null；未知键拒绝。 */
 function validateSettingsPatch(payload: unknown): SettingsPatch {
   const root = asRecord(payload, '设置补丁')
-  assertKnownKeys(root, ['text', 'image', 'reader', 'studio'], '设置补丁')
+  assertKnownKeys(root, ['text', 'image', 'reader'], '设置补丁')
   const patch: SettingsPatch = {}
 
   if (root['text'] !== undefined) {
@@ -253,19 +269,6 @@ function validateSettingsPatch(payload: unknown): SettingsPatch {
     }
     if (reader['pinyinVisible'] !== undefined) {
       patch.reader.pinyinVisible = requireBoolean(reader['pinyinVisible'], '拼音显隐')
-    }
-  }
-
-  if (root['studio'] !== undefined) {
-    const studio = asRecord(root['studio'], '设置项 studio')
-    assertKnownKeys(studio, ['lastAgeBand'], 'studio')
-    patch.studio = {}
-    const lastAgeBand = studio['lastAgeBand']
-    if (lastAgeBand !== undefined) {
-      if (!isAgeBand(lastAgeBand)) {
-        throw invalidInput('年龄带只能是 6-7 或 8-10')
-      }
-      patch.studio.lastAgeBand = lastAgeBand
     }
   }
 
@@ -365,6 +368,11 @@ const VALIDATORS: { [C in InvokeChannel]: (payload: unknown) => InvokeInput<C> }
   'story:cancel-generation': (payload) => validateGenerationId(payload, '生成会话参数'),
   'story:list': validateStoryList,
   'story:load': (payload) => validateStoryId(payload, '故事读取参数'),
+  'story:delete': (payload) => validateStoryId(payload, '故事删除参数'),
+  'story:get-active-generation': (payload) => {
+    validateNoInput(payload)
+    return undefined
+  },
   'library:export': (payload) => {
     validateNoInput(payload)
     return undefined

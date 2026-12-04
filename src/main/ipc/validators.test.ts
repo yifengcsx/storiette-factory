@@ -36,11 +36,18 @@ describe('story:generate 入参校验', () => {
   it('随机惊喜模式缺省 regenerate 为 false，并忽略灵感字段', () => {
     expect(
       validateInvokePayload('story:generate', {
-        ageBand: '8-10',
+        ageBand: '8-9',
         mode: 'surprise',
         inspiration: '应被忽略',
       }),
-    ).toEqual({ ageBand: '8-10', mode: 'surprise', regenerate: false })
+    ).toEqual({ ageBand: '8-9', mode: 'surprise', regenerate: false })
+  })
+
+  it('拒绝只读旧值 8-10，错误消息列出三个新带', () => {
+    expectInvalidInput(
+      () => validateInvokePayload('story:generate', { ageBand: '8-10', mode: 'surprise' }),
+      /年龄带只能是 6-7、8-9 或 10-12/,
+    )
   })
 
   it('拒绝非对象与非法年龄带', () => {
@@ -92,6 +99,88 @@ describe('story:generate 入参校验', () => {
     )
   })
 
+  it('随机惊喜接受主题方向：去重 1–3 个并透传', () => {
+    expect(
+      validateInvokePayload('story:generate', {
+        ageBand: '6-7',
+        mode: 'surprise',
+        preferredTags: ['勇气', '勇气', '好奇心'],
+      }),
+    ).toEqual({
+      ageBand: '6-7',
+      mode: 'surprise',
+      regenerate: false,
+      preferredTags: ['勇气', '好奇心'],
+    })
+  })
+
+  it('空数组视为无方向：输出不携带 preferredTags', () => {
+    expect(
+      validateInvokePayload('story:generate', {
+        ageBand: '6-7',
+        mode: 'surprise',
+        preferredTags: [],
+      }),
+    ).toEqual({ ageBand: '6-7', mode: 'surprise', regenerate: false })
+  })
+
+  it('灵感模式忽略方向，但仍拒绝非法形状', () => {
+    expect(
+      validateInvokePayload('story:generate', {
+        ageBand: '6-7',
+        mode: 'inspiration',
+        inspiration: '一条红围巾',
+        preferredTags: ['勇气'],
+      }),
+    ).toEqual({
+      ageBand: '6-7',
+      mode: 'inspiration',
+      inspiration: '一条红围巾',
+      regenerate: false,
+    })
+
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'inspiration',
+          inspiration: '一条红围巾',
+          preferredTags: ['不存在的标签'],
+        }),
+      /25 个主题标签/,
+    )
+  })
+
+  it('拒绝非法方向：非数组、未知标签、去重后超过 3 个', () => {
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          preferredTags: '勇气',
+        }),
+      /主题方向必须是数组/,
+    )
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          preferredTags: ['不存在的标签'],
+        }),
+      /25 个主题标签/,
+    )
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          preferredTags: ['勇气', '好奇心', '机智', '分享'],
+        }),
+      /最多选 3 个/,
+    )
+  })
+
   it('拒绝未知键', () => {
     expectInvalidInput(
       () =>
@@ -101,6 +190,76 @@ describe('story:generate 入参校验', () => {
           extra: true,
         }),
       /未知键：extra/,
+    )
+  })
+})
+
+describe('story:generate 主角类型校验（v1.1 票 17）', () => {
+  it('随机惊喜接受 any/human/animal 并透传', () => {
+    for (const protagonistType of ['any', 'human', 'animal'] as const) {
+      expect(
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          protagonistType,
+        }),
+      ).toEqual({ ageBand: '6-7', mode: 'surprise', regenerate: false, protagonistType })
+    }
+  })
+
+  it('缺省不携带 protagonistType（服务端默认 any）', () => {
+    expect(validateInvokePayload('story:generate', { ageBand: '6-7', mode: 'surprise' })).toEqual({
+      ageBand: '6-7',
+      mode: 'surprise',
+      regenerate: false,
+    })
+  })
+
+  it('拒绝非法主角类型，错误列出三值', () => {
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          protagonistType: 'robot',
+        }),
+      /主角类型只能是 any、human 或 animal/,
+    )
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'surprise',
+          protagonistType: 3,
+        }),
+      /主角类型只能是 any、human 或 animal/,
+    )
+  })
+
+  it('灵感模式忽略合法主角类型，但仍拒绝非法值', () => {
+    expect(
+      validateInvokePayload('story:generate', {
+        ageBand: '6-7',
+        mode: 'inspiration',
+        inspiration: '一条红围巾',
+        protagonistType: 'human',
+      }),
+    ).toEqual({
+      ageBand: '6-7',
+      mode: 'inspiration',
+      inspiration: '一条红围巾',
+      regenerate: false,
+    })
+
+    expectInvalidInput(
+      () =>
+        validateInvokePayload('story:generate', {
+          ageBand: '6-7',
+          mode: 'inspiration',
+          inspiration: '一条红围巾',
+          protagonistType: 'dragon',
+        }),
+      /主角类型只能是 any、human 或 animal/,
     )
   })
 })
@@ -122,6 +281,18 @@ describe('书库读取入参校验', () => {
     expect(validateInvokePayload('story:load', { storyId: 's-1' })).toEqual({ storyId: 's-1' })
     expectInvalidInput(() => validateInvokePayload('story:load', {}), /storyId/)
     expectInvalidInput(() => validateInvokePayload('story:load', { storyId: ' ' }), /storyId/)
+  })
+
+  it('story:delete 要求非空 storyId 并 trim', () => {
+    expect(validateInvokePayload('story:delete', { storyId: ' s-1 ' })).toEqual({ storyId: 's-1' })
+    expectInvalidInput(() => validateInvokePayload('story:delete', undefined), /对象/)
+    expectInvalidInput(() => validateInvokePayload('story:delete', {}), /storyId/)
+    expectInvalidInput(() => validateInvokePayload('story:delete', { storyId: '' }), /storyId/)
+    expectInvalidInput(() => validateInvokePayload('story:delete', { storyId: 7 }), /storyId/)
+    expectInvalidInput(
+      () => validateInvokePayload('story:delete', { storyId: 's-1', force: true }),
+      /未知键：force/,
+    )
   })
 
   it('story:build-print-document 要求 storyId 与布尔 includePinyin', () => {
@@ -169,7 +340,6 @@ describe('settings:update 入参校验', () => {
       text: { baseUrl: 'https://api.example.com/v1', model: 'qwen', apiKey: 'sk-1234' },
       image: { apiKey: null },
       reader: { fontSize: 'l', nightMode: true, pinyinVisible: false },
-      studio: { lastAgeBand: '8-10' },
     }
     expect(validateInvokePayload('settings:update', patch)).toEqual(patch)
   })
@@ -224,8 +394,8 @@ describe('settings:update 入参校验', () => {
       /拼音/,
     )
     expectInvalidInput(
-      () => validateInvokePayload('settings:update', { studio: { lastAgeBand: '4-5' } }),
-      /年龄带/,
+      () => validateInvokePayload('settings:update', { studio: { lastAgeBand: '8-9' } }),
+      /未知键：studio/,
     )
   })
 
@@ -345,6 +515,15 @@ describe('settings:test-text / test-image 入参校验', () => {
 })
 
 describe('无入参通道校验', () => {
+  it('story:get-active-generation 无入参', () => {
+    expect(validateInvokePayload('story:get-active-generation', undefined)).toBeUndefined()
+    expectInvalidInput(() => validateInvokePayload('story:get-active-generation', {}), /不接受入参/)
+    expectInvalidInput(
+      () => validateInvokePayload('story:get-active-generation', { generationId: 'g' }),
+      /不接受入参/,
+    )
+  })
+
   it('library:export / library:import / settings:get 接受无载荷', () => {
     expect(validateInvokePayload('library:export', undefined)).toBeUndefined()
     expect(validateInvokePayload('library:import', undefined)).toBeUndefined()

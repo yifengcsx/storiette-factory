@@ -10,6 +10,8 @@ const SPEC_INVOKE_CHANNELS = [
   'story:cancel-generation',
   'story:list',
   'story:load',
+  'story:delete',
+  'story:get-active-generation',
   'library:export',
   'library:import',
   'story:build-print-document',
@@ -20,7 +22,7 @@ const SPEC_INVOKE_CHANNELS = [
   'settings:test-image',
 ]
 
-/** spec §6.2 preload 暴露的 15 个方法。 */
+/** spec §6.2 preload 暴露的 17 个方法（11 号票 deleteStory、13 号票 getActiveGeneration）。 */
 const SPEC_API_METHODS = [
   'generate',
   'retryGeneration',
@@ -29,6 +31,8 @@ const SPEC_API_METHODS = [
   'cancelGeneration',
   'listStories',
   'loadStory',
+  'deleteStory',
+  'getActiveGeneration',
   'exportLibrary',
   'importLibrary',
   'buildPrintDocument',
@@ -41,13 +45,13 @@ const SPEC_API_METHODS = [
 ]
 
 describe('IPC 通道契约', () => {
-  it('恰好 15 个 invoke 通道且与 spec §6.2 一一对应', () => {
+  it('恰好 17 个 invoke 通道且与 spec §6.2 一一对应', () => {
     expect(Object.values(IPC_CHANNELS).sort()).toEqual([...SPEC_INVOKE_CHANNELS].sort())
-    expect(Object.keys(IPC_CHANNELS)).toHaveLength(15)
+    expect(Object.keys(IPC_CHANNELS)).toHaveLength(17)
   })
 
   it('通道名唯一', () => {
-    expect(new Set(Object.values(IPC_CHANNELS)).size).toBe(15)
+    expect(new Set(Object.values(IPC_CHANNELS)).size).toBe(17)
   })
 
   it('main→renderer 只有 story:generation-event 一个事件通道', () => {
@@ -57,9 +61,9 @@ describe('IPC 通道契约', () => {
 })
 
 describe('window.storiette 契约', () => {
-  it('恰好 15 个 invoke 方法 + onGenerationEvent', () => {
-    expect(STORIETTE_API_METHODS).toHaveLength(16)
-    expect(new Set(STORIETTE_API_METHODS).size).toBe(16)
+  it('恰好 17 个 invoke 方法 + onGenerationEvent', () => {
+    expect(STORIETTE_API_METHODS).toHaveLength(18)
+    expect(new Set(STORIETTE_API_METHODS).size).toBe(18)
     expect([...STORIETTE_API_METHODS].sort()).toEqual([...SPEC_API_METHODS].sort())
   })
 

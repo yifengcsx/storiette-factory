@@ -6,7 +6,7 @@ Source: [v1.1 spec](../spec.md)
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `GenerationEvent.failed` 增加 `reason`（timeout/network/auth/rate_limit/validation/illustration/internal）与 `elapsedMs`；原因从错误码/状态/细节统一映射，失败屏按原因显示中文标签。
 - [ ] 本次运行耗时从本次生成/重试起点计算，重试后重置；不复用会话起点的累计耗时。
@@ -18,3 +18,11 @@ Source: [v1.1 spec](../spec.md)
 - [ ] 保持「创作 → 自检 → 插图」四阶段与三步展示；`rewriting` 仍归「自检」，不新增可见阶段。
 - [ ] 不新增假百分比、逐 token 流式、后端心跳或全局看门狗。
 - [ ] 测试：失败事件原因/耗时契约、原因标签与耗时格式纯函数、60 秒安抚与本地计时（假时钟/假事件）、失败屏与槽位 E2E；无泄漏定时器。
+
+## Comments
+
+- Date: 2026-12-04
+- Merge: `4f54ace`（集成分支 `v1.1-integration`）
+- 交付：`FailureReason` 七值与 `failed.reason/elapsedMs`（注入 Clock；重试起点重置，单张插图重试/跳过不重置）、七种中文原因标签、本地已耗时/等待对象/60 秒安抚、失败屏阶段＋原因＋耗时、插图槽位计时/尝试/「已完成 x/y 张」、生成中摘要。
+- 验证：原因映射与耗时契约单测、studio-state 纯函数、path-08 假时钟 60 秒与 validation/internal E2E；集成分支最终 1025 单测 + 40 E2E 全绿。
+- 偏差：审查修复轮将插图失败归因复用 `failureReasonFor`、日志脱敏共享（`953b9af`），行为不变。

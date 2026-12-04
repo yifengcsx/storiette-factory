@@ -1,5 +1,6 @@
 import { ERROR_CODES, serviceError, toServiceError } from '../contracts/errors'
 import type { ServiceError } from '../contracts/errors'
+import { failureReasonFor } from '../contracts/failure-reason'
 import type {
   Clock,
   IllustrationStore,
@@ -11,6 +12,7 @@ import type {
   TextClient,
 } from '../contracts/ports'
 import type {
+  ActiveGenerationView,
   BuildPrintDocumentInput,
   GenerateInput,
   GenerationEvent,
@@ -70,8 +72,11 @@ export interface StoryService {
   retryIllustration(input: IllustrationCommandInput): Promise<void>
   skipIllustration(input: IllustrationCommandInput): Promise<void>
   cancelGeneration(input: GenerationIdInput): Promise<void>
+  /** 窗口重载恢复入口的只读查询；done/cancelled/无会话返回 null。 */
+  getActiveGeneration(): Promise<ActiveGenerationView | null>
   list(input: StoryListInput): Promise<StorySummary[]>
   load(input: StoryIdInput): Promise<StoryDetail>
+  deleteStory(input: StoryIdInput): Promise<void>
   buildPrintDocument(input: BuildPrintDocumentInput): Promise<PrintDocument>
   exportLibrary(filePath: string): Promise<LibraryExportSummary>
   importLibrary(filePath: string): Promise<LibraryImportSummary>
@@ -128,6 +133,9 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       const seed =
         normalized.mode === 'surprise'
           ? sampleSeed({
+              ageBand: normalized.ageBand,
+              preferredTags: normalized.preferredTags ?? undefined,
+              protagonistType: normalized.protagonistType,
               recentMainTags: recent.map((entry) => entry.mainTag),
               rng: random,
             })
@@ -138,6 +146,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
         config,
         seed,
         avoidList: normalized.regenerate ? bridgeAvoidList(recent) : [],
+        runStartedAt: deps.clock.now().getTime(),
       })
       currentSession = session
     } finally {
@@ -149,6 +158,8 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       ageBand: normalized.ageBand,
       mode: normalized.mode,
       regenerate: normalized.regenerate,
+      // 主角类型只影响采样、不落库；日志留一份便于审计（spec §3）。
+      protagonistType: normalized.protagonistType,
     })
 
     const task = runTextStage(session, { diagnosis: [] })
@@ -309,6 +320,9 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       inspiration: session.input.inspiration ?? undefined,
       regenerate: session.input.regenerate,
       seed: templateSeed,
+      preferredTags: session.input.preferredTags ?? undefined,
+      // 灵感模式的 normalized 已是 any，模板也只在随机惊喜渲染该行（spec §2）。
+      protagonistType: session.input.protagonistType,
       avoidList: session.avoidList,
       diagnosis: diagnosis.length > 0 ? diagnosis : undefined,
       rawOutputExcerpt,
@@ -395,7 +409,8 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       failSession(
         session,
         'illustration',
-        serviceError(ERROR_CODES.illustrationFailed, '没有可用的插图，故事未保存'),
+        explicitSceneError(session.scenes) ??
+          serviceError(ERROR_CODES.illustrationFailed, '没有可用的插图，故事未保存'),
       )
       return
     }
@@ -466,6 +481,8 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
         : undefined
     // 诊断保留到下一次校验失败再覆盖；text 阶段失败时仍可回溯（ADR-0001 失败不落库）。
     session.failureStage = undefined
+    // 本次运行起点：每次重试重新计时；单张插图重试/跳过不经过这里。
+    session.runStartedAt = deps.clock.now().getTime()
 
     if (stage === 'illustration') {
       moveToPhase(session, 'illustrating')
@@ -475,6 +492,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
         }
         scene.status = 'pending'
         scene.message = undefined
+        scene.error = undefined
         emitIllustration(session, scene)
       }
       launchScenes(session)
@@ -534,6 +552,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
 
     scene.status = 'skipped'
     scene.message = undefined
+    scene.error = undefined
     scene.temp = undefined
     emitIllustration(session, scene)
     deps.logger.info('story.illustration.skipped', {
@@ -545,6 +564,21 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
       handleStageFailure(session, 'illustration', error),
     )
     trackTask(session, task)
+  }
+
+  async function deleteStory(input: StoryIdInput): Promise<void> {
+    // 先删库：数据库失败时故事行与插图文件都保留，不产生半删状态。
+    await deps.repository.deleteStory(input.storyId)
+    try {
+      await deps.illustrationStore.deleteFinal(input.storyId)
+    } catch (error) {
+      // 清理失败只记日志，由启动孤儿清扫兜底；不向用户报错。
+      deps.logger.warn('story.delete.cleanup-failed', {
+        storyId: input.storyId,
+        reason: error instanceof Error ? error.name : 'unknown',
+      })
+    }
+    deps.logger.info('story.deleted', { storyId: input.storyId })
   }
 
   async function cancelGeneration(input: GenerationIdInput): Promise<void> {
@@ -590,6 +624,23 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     events.emit({ type: 'cancelled', generationId: session.id })
   }
 
+  /**
+   * 恢复入口（spec §5）：只读快照，不改变会话。
+   * done/cancelled 会话已被释放；failed 会话保留并附带失败阶段。
+   */
+  async function getActiveGeneration(): Promise<ActiveGenerationView | null> {
+    const session = currentSession
+    if (session === null || session.phase === 'done' || session.phase === 'cancelled') {
+      return null
+    }
+    if (session.phase === 'failed') {
+      return session.failureStage === undefined
+        ? { generationId: session.id, phase: 'failed' }
+        : { generationId: session.id, phase: 'failed', failureStage: session.failureStage }
+    }
+    return { generationId: session.id, phase: session.phase }
+  }
+
   function createIllustrationContext(session: GenerationSession): IllustrationContext {
     return {
       session,
@@ -609,7 +660,7 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     deps.logger.info('story.phase', {
       generationId: session.id,
       phase,
-      elapsedMs: Date.now() - session.startedAt,
+      elapsedMs: deps.clock.now().getTime() - session.startedAt,
     })
     events.emit({ type: 'state', generationId: session.id, phase })
   }
@@ -650,18 +701,25 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     if (isCancelled(session) || session.phase === 'failed' || session.phase === 'done') {
       return
     }
+    const normalized = toServiceError(error)
+    const reason = failureReasonFor(stage, normalized)
+    const elapsedMs = Math.max(0, deps.clock.now().getTime() - session.runStartedAt)
     session.failureStage = stage
     transition(session, 'failed')
     deps.logger.error('story.failed', {
       generationId: session.id,
       stage,
-      code: error.code,
+      reason,
+      elapsedMs,
+      code: normalized.code,
     })
     events.emit({
       type: 'failed',
       generationId: session.id,
       stage,
-      error: toServiceError(error),
+      reason,
+      elapsedMs,
+      error: normalized,
       canRetry: true,
     })
   }
@@ -702,8 +760,10 @@ export function createStoryService(deps: StoryServiceDeps): StoryService {
     retryIllustration,
     skipIllustration,
     cancelGeneration,
+    getActiveGeneration,
     list: (input) => deps.repository.list(input),
     load: (input) => deps.repository.load(input.storyId),
+    deleteStory,
     async buildPrintDocument(input) {
       const detail = await deps.repository.load(input.storyId)
       return projectPrintDocument(detail, input.includePinyin)
@@ -720,6 +780,24 @@ function newGenerationId(): string {
 
 function hasJsonParseIssue(issues: readonly ValidationIssue[]): boolean {
   return issues.some((issue) => issue.code === 'JSON_PARSE')
+}
+
+/**
+ * 整篇插图失败时，若某个场景的原始错误本身带明确的传输原因
+ * （timeout/network/auth/rate_limit），按该错误归因；否则归 illustration。
+ * 归因规则与 `failureReasonFor` 同源，避免两处级联各写一套。
+ */
+function explicitSceneError(scenes: readonly SceneSlot[]): ServiceError | null {
+  for (const scene of scenes) {
+    const error = scene.error
+    if (error === undefined) {
+      continue
+    }
+    if (failureReasonFor('illustration', error) !== 'illustration') {
+      return error
+    }
+  }
+  return null
 }
 
 /** 状态可能在 await 期间被取消；用函数查询避免 TS 对已收窄类型的误判。 */

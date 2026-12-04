@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { IPC_CHANNELS, type IpcResult } from '@core/contracts'
 import type { ServiceError } from '@core/contracts/errors'
 import type {
+  ActiveGenerationView,
   PrintRunResult,
   PrintDocument,
   StoryDetail,
@@ -23,7 +24,6 @@ const SETTINGS_VIEW: SettingsView = {
   text: { baseUrl: '', model: '', key: { configured: false, hint: '' } },
   image: { model: 'wan2.7-image', key: { configured: false, hint: '' } },
   reader: { fontSize: 'm', nightMode: false, pinyinVisible: true },
-  studio: { lastAgeBand: '6-7' },
   secretStorage: 'available',
 }
 
@@ -79,6 +79,8 @@ function makeStoryService() {
     cancelGeneration: vi.fn(async () => {}),
     list: vi.fn(async () => []),
     load: vi.fn(async () => STORY_DETAIL),
+    deleteStory: vi.fn(async () => {}),
+    getActiveGeneration: vi.fn(async (): Promise<ActiveGenerationView | null> => null),
     buildPrintDocument: vi.fn(async () => PRINT_DOCUMENT),
     exportLibrary: vi.fn(async () => ({ storyCount: 2, illustrationCount: 3 })),
     importLibrary: vi.fn(async () => ({
@@ -179,10 +181,10 @@ function failure(result: IpcResult<unknown>): ServiceError {
 }
 
 describe('IPC handler 注册与统一包装', () => {
-  it('恰好注册 15 个 invoke 通道，与契约一一对应', () => {
+  it('恰好注册 17 个 invoke 通道，与契约一一对应', () => {
     const { handlers } = setup()
     expect([...handlers.keys()].sort()).toEqual(Object.values(IPC_CHANNELS).sort())
-    expect(handlers.size).toBe(15)
+    expect(handlers.size).toBe(17)
     for (const handler of handlers.values()) {
       expect(typeof handler).toBe('function')
     }
@@ -211,6 +213,46 @@ describe('IPC handler 注册与统一包装', () => {
     const view = await invoke('settings:get')
     expect(view).toEqual({ ok: true, data: SETTINGS_VIEW })
     expect(settings.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('story:delete 校验后转发 storyId，E_NOT_FOUND 原样返回', async () => {
+    const { invoke, story } = setup()
+
+    expect(await invoke('story:delete', { storyId: ' story-1 ' })).toEqual({
+      ok: true,
+      data: undefined,
+    })
+    expect(story.deleteStory).toHaveBeenCalledWith({ storyId: 'story-1' })
+
+    story.deleteStory.mockRejectedValueOnce(
+      Object.assign(new Error('故事不存在'), {
+        code: 'E_NOT_FOUND',
+        message: '故事不存在',
+      }),
+    )
+    const error = failure(await invoke('story:delete', { storyId: 'missing' }))
+    expect(error.code).toBe('E_NOT_FOUND')
+    expect(error.message).toBe('故事不存在')
+  })
+
+  it('story:get-active-generation 无入参，原样返回快照或 null', async () => {
+    const { invoke, story } = setup()
+
+    expect(await invoke('story:get-active-generation')).toEqual({ ok: true, data: null })
+    story.getActiveGeneration.mockResolvedValueOnce({
+      generationId: 'gen-1',
+      phase: 'failed',
+      failureStage: 'text',
+    })
+    expect(await invoke('story:get-active-generation')).toEqual({
+      ok: true,
+      data: { generationId: 'gen-1', phase: 'failed', failureStage: 'text' },
+    })
+    expect(story.getActiveGeneration).toHaveBeenCalledTimes(2)
+
+    const error = failure(await invoke('story:get-active-generation', { generationId: 'g' }))
+    expect(error.code).toBe('E_INVALID_INPUT')
+    expect(story.getActiveGeneration).toHaveBeenCalledTimes(2)
   })
 
   it('非法入参返回 E_INVALID_INPUT，service 不被调用', async () => {

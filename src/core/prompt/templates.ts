@@ -1,4 +1,7 @@
-import type { AgeBand, CreativeSeed, GenerationMode } from '../contracts/types'
+import type { AgeBand, CreativeSeed, GenerationMode, ProtagonistType } from '../contracts/types'
+import { AGE_BANDS } from '../rules/age-bands'
+import { PROTAGONIST_TYPE_LABELS } from '../rules/generation-input'
+import type { ThemeTagName } from '../rules/tags'
 import { formatAvoidList, type AvoidListEntry } from './avoid-list'
 import { renderRetryBlock, type ValidationIssue } from './retry'
 
@@ -7,6 +10,9 @@ import { renderRetryBlock, type ValidationIssue } from './retry'
  *
  * `ageBand` 是模板首行的一部分；`inspiration` 由调用方 trim 并保证 1–100 字。
  * 各模式只读取自己需要的字段，误传的灵感/种子/清单不会泄漏到另一模式。
+ * `preferredTags` 只影响随机惊喜：除主标签外的所选渲染为软提示，不硬校验。
+ * `protagonistType` 只影响随机惊喜：`human`/`animal` 在模式行后追加主角类型行，
+ * 默认 `any` 不渲染（spec §2）；灵感模式忽略。
  */
 export interface RenderUserMessageInput {
   readonly ageBand: AgeBand
@@ -14,15 +20,12 @@ export interface RenderUserMessageInput {
   readonly inspiration?: string
   readonly regenerate?: boolean
   readonly seed?: CreativeSeed
+  readonly preferredTags?: readonly ThemeTagName[]
+  readonly protagonistType?: ProtagonistType
   readonly avoidList?: readonly AvoidListEntry[]
   readonly diagnosis?: readonly ValidationIssue[]
   /** 仅 JSON 解析失败重试时提供。 */
   readonly rawOutputExcerpt?: string
-}
-
-const AGE_BAND_LABEL: Record<AgeBand, string> = {
-  '6-7': '6–7 岁',
-  '8-10': '8–10 岁',
 }
 
 const SURPRISE_TAIL = '请按创作宪法写一篇原创故事。只输出 JSON，不要输出代码围栏。'
@@ -50,9 +53,11 @@ export function renderUserMessage(input: RenderUserMessageInput): string {
 function renderBaseMessage(input: RenderUserMessageInput): string {
   if (input.mode === 'surprise') {
     const seed = requireSeed(input.seed)
+    const direction = input.preferredTags ?? []
     const lines = [
-      `年龄带：${AGE_BAND_LABEL[input.ageBand]}`,
+      `年龄带：${AGE_BANDS[input.ageBand].label}`,
       input.regenerate ? '模式：换一篇（随机惊喜）' : '模式：随机惊喜',
+      ...renderProtagonistTypeLine(input.protagonistType),
       '创作种子（必须使用）：',
       `- 主标签：${seed.mainTag}`,
       `- 角色：${seed.character}`,
@@ -60,8 +65,10 @@ function renderBaseMessage(input: RenderUserMessageInput): string {
       `- 物件：${seed.object}`,
     ]
 
+    lines.push(...renderDirectionSection(input.ageBand, seed.mainTag, direction))
+
     if (input.regenerate) {
-      lines.push(...renderAvoidListSection(input.avoidList, 'surprise'))
+      lines.push(...renderAvoidListSection(input.avoidList, 'surprise', direction.length > 0))
       lines.push(REGENERATE_TAIL)
     } else {
       lines.push(SURPRISE_TAIL)
@@ -74,7 +81,7 @@ function renderBaseMessage(input: RenderUserMessageInput): string {
 
   if (!input.regenerate) {
     return [
-      `年龄带：${AGE_BAND_LABEL[input.ageBand]}`,
+      `年龄带：${AGE_BANDS[input.ageBand].label}`,
       '模式：灵感',
       `灵感（原文）：${inspiration}`,
       INSPIRATION_TAIL,
@@ -82,7 +89,7 @@ function renderBaseMessage(input: RenderUserMessageInput): string {
   }
 
   return [
-    `年龄带：${AGE_BAND_LABEL[input.ageBand]}`,
+    `年龄带：${AGE_BANDS[input.ageBand].label}`,
     '模式：换一篇（同一灵感）',
     `灵感（原文）：${inspiration}`,
     REGENERATE_INSPIRATION_REQUIREMENT,
@@ -91,9 +98,65 @@ function renderBaseMessage(input: RenderUserMessageInput): string {
   ].join('\n')
 }
 
+/**
+ * 主角类型行（spec §2）：仅 `human`/`animal` 在模式行之后渲染；
+ * 默认 `any` 与未传时不产生该行，避免噪音。灵感模式不经过这里。
+ */
+function renderProtagonistTypeLine(protagonistType: ProtagonistType | undefined): string[] {
+  if (protagonistType === undefined || protagonistType === 'any') {
+    return []
+  }
+  return [`主角类型：${PROTAGONIST_TYPE_LABELS[protagonistType]}`]
+}
+
+/** 方向软提示的行首；文档一致性测试从这里取短语（spec §2）。 */
+export const DIRECTION_LINE_PREFIX = '倾向主题（尽量涉及，不强制）：'
+
+/** 8–9 显式选到偏难方向时追加的强制具体化支架（spec §2 分带附款）。 */
+export const AGE_8_9_SCAFFOLDS: Partial<Record<ThemeTagName, string>> = {
+  失去: '具体化支架（8–9·失去）：只写丢失心爱之物或宠物离开，不写死亡。',
+  身份与归属: '具体化支架（8–9·身份与归属）：只写转学第一天、新班级等具体情境。',
+}
+
+/** 三种避免清单表头（spec §2）；文档一致性测试据此锁定 §3 的变体说明。 */
+export const AVOID_LIST_HEADERS = {
+  surprise:
+    '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同；ending_form 不得与最近一篇相同）：',
+  surpriseWithDirection:
+    '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；ending_form 不得与最近一篇相同）：',
+  inspiration:
+    '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同，除非灵感明确指定；ending_form 不得与最近一篇相同）：',
+} as const
+
+/**
+ * 方向软提示（spec §2）：除主标签外的所选渲染为「倾向主题」行；
+ * 8–9 显式包含「失去」「身份与归属」时追加具体化支架。灵感模式不经过这里。
+ */
+function renderDirectionSection(
+  ageBand: AgeBand,
+  mainTag: string,
+  direction: readonly ThemeTagName[],
+): string[] {
+  const lines: string[] = []
+  const others = direction.filter((tag) => tag !== mainTag)
+  if (others.length > 0) {
+    lines.push(`${DIRECTION_LINE_PREFIX}${others.join('、')}`)
+  }
+  if (ageBand === '8-9') {
+    for (const tag of direction) {
+      const scaffold = AGE_8_9_SCAFFOLDS[tag]
+      if (scaffold !== undefined) {
+        lines.push(scaffold)
+      }
+    }
+  }
+  return lines
+}
+
 function renderAvoidListSection(
   entries: readonly AvoidListEntry[] | undefined,
   mode: GenerationMode,
+  hasDirection = false,
 ): string[] {
   const body = formatAvoidList(entries ?? [])
   if (!body) {
@@ -102,8 +165,10 @@ function renderAvoidListSection(
 
   const header =
     mode === 'surprise'
-      ? '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同；ending_form 不得与最近一篇相同）：'
-      : '避免清单（最近 5 篇；不得复用其标题、主角设定、核心冲突与结局走向；主标签不得与最近一篇相同，除非灵感明确指定；ending_form 不得与最近一篇相同）：'
+      ? hasDirection
+        ? AVOID_LIST_HEADERS.surpriseWithDirection
+        : AVOID_LIST_HEADERS.surprise
+      : AVOID_LIST_HEADERS.inspiration
 
   return [header, ...body.split('\n')]
 }

@@ -73,6 +73,7 @@ interface StoryRow {
   image_model: string
   prompt_version: string
   self_check_json: string
+  preferred_tags_json: string | null
 }
 
 interface IllustrationRow {
@@ -119,8 +120,8 @@ export function createStoryRepository(db: Database.Database): StoryRepository {
     `INSERT INTO stories (
       id, created_at, age_band, mode, inspiration, seed_json, title, one_liner,
       paragraphs_json, visual_anchor, main_tag, sub_tags_json, ending_form, word_count,
-      text_model, image_model, prompt_version, self_check_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      text_model, image_model, prompt_version, self_check_json, preferred_tags_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const insertIllustrationRow = db.prepare(
     `INSERT INTO story_illustrations (story_id, scene_index, after_paragraph, description, file_name)
@@ -132,6 +133,7 @@ export function createStoryRepository(db: Database.Database): StoryRepository {
     FROM story_illustrations WHERE story_id = ? ORDER BY scene_index ASC`,
   )
   const selectStoryExists = db.prepare('SELECT 1 AS present FROM stories WHERE id = ?')
+  const deleteStoryRow = db.prepare('DELETE FROM stories WHERE id = ?')
   const selectSummaries = db.prepare(
     `SELECT s.id, s.title, s.main_tag, s.sub_tags_json, s.word_count, s.created_at,
       (SELECT i.file_name FROM story_illustrations AS i
@@ -179,6 +181,7 @@ export function createStoryRepository(db: Database.Database): StoryRepository {
         story.imageModel,
         story.promptVersion,
         JSON.stringify(story.selfCheck),
+        story.preferredTags === null ? null : JSON.stringify(story.preferredTags),
       )
       for (const illustration of illustrations) {
         insertIllustrationRow.run(
@@ -211,6 +214,8 @@ export function createStoryRepository(db: Database.Database): StoryRepository {
       textModel: row.text_model,
       imageModel: row.image_model,
       promptVersion: row.prompt_version,
+      preferredTags:
+        row.preferred_tags_json === null ? null : parseJson<string[]>(row.preferred_tags_json),
       selfCheck: parseJson<SelfCheck>(row.self_check_json),
     }
   }
@@ -270,6 +275,17 @@ export function createStoryRepository(db: Database.Database): StoryRepository {
         return selectStoryExists.get(storyId) !== undefined
       } catch (error) {
         throwDbFailure(error, '故事库读取失败')
+      }
+    },
+
+    async deleteStory(storyId: string): Promise<void> {
+      try {
+        const result = deleteStoryRow.run(storyId)
+        if (result.changes === 0) {
+          throw notFoundError()
+        }
+      } catch (error) {
+        throwDbFailure(error, '故事删除失败')
       }
     },
 

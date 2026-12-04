@@ -6,7 +6,7 @@ Source: [v1.1 spec](../spec.md)
 
 **Blocked by:** 11 书架删除（第 16 通道与契约计数）；12 生成失败诊断与等待体验（失败阶段/创作台状态）
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 新增只读查询 `story:get-active-generation`（第 17 个 IPC 通道）：无入参，返回 `{ generationId, phase, failureStage? } | null`；进行中与失败会话都返回，done/cancelled 后返回 null。
 - [ ] 查询不携带配置、密钥、提示词、种子或插图状态；preload 白名单、validator、handler 与契约测试同步到 17 通道。
@@ -17,3 +17,11 @@ Source: [v1.1 spec](../spec.md)
 - [ ] 恢复的进行中会话没有历史输入快照：生成中摘要显示「上次的创作仍在进行」，不编造年龄带/方向；历史插图槽位不补发，从后续事件重建。
 - [ ] 不跨应用重启持久化，退出即失；不新增全局进度通知或后台悬挂会话。
 - [ ] 测试：服务层各 phase 快照与 null、IPC 契约、重载后横幅/取消/失败重试 E2E；无泄漏定时器与临时目录。
+
+## Comments
+
+- Date: 2026-12-04
+- Merge: `6029b0f`（集成分支 `v1.1-integration`）
+- 交付：第 17 通道 `story:get-active-generation`（只读快照 generationId/phase/failureStage）、各 phase 快照与 done/cancelled→null、创作台挂载查询与进行中/失败恢复横幅、查询期与未完成会话禁用创建入口、不跨重启持久化。
+- 验证：服务快照单测、17 通道契约、path-13 重载四例 E2E；集成分支最终 1025 单测 + 40 E2E 全绿。
+- 偏差：查询失败 UI 分支由纯函数测试覆盖，未做 E2E（contextBridge 只读，避免绕过权限面）。

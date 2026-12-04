@@ -1,4 +1,4 @@
-import type { CreativeSeed, SelfCheck, StoryRecord } from '../contracts/types'
+import type { AgeBand, CreativeSeed, SelfCheck, StoryRecord } from '../contracts/types'
 import { countCjkHan } from '../validation/cjk-count'
 import { isSafePathSegment, normalizeArchiveEntryName } from './path-safety'
 
@@ -35,6 +35,8 @@ export interface ManifestStory {
   sub_tags: string[]
   ending_form: string
   word_count: number
+  /** 随机惊喜的主题方向；无方向或旧包时省略（spec §4）。 */
+  preferred_tags?: string[]
   text_model: string
   image_model: string
   prompt_version: string
@@ -68,6 +70,14 @@ export interface ParsedIllustration {
 export type ParseStoryResult =
   | { readonly ok: true; readonly story: StoryRecord; readonly illustrations: ParsedIllustration[] }
   | { readonly ok: false; readonly reason: string }
+
+/** 导入接受三种新带与只读旧值 8–10（旧包备份恢复）。 */
+const ARCHIVE_AGE_BANDS: readonly AgeBand[] = ['6-7', '8-9', '10-12', '8-10']
+
+/** 把清单里的 `age_band` 收窄为 `AgeBand`（未知值仍由调用方报非法）。 */
+function isArchiveAgeBand(value: unknown): value is AgeBand {
+  return typeof value === 'string' && ARCHIVE_AGE_BANDS.includes(value as AgeBand)
+}
 
 /**
  * 清单级校验（spec §2.6 的顺序）：`format_version` 缺失/非法 → `format`，
@@ -107,7 +117,7 @@ export function parseManifestStory(value: unknown): ParseStoryResult {
     return { ok: false, reason: '字段 id 缺失或非法' }
   }
   const ageBand = value['age_band']
-  if (ageBand !== '6-7' && ageBand !== '8-10') {
+  if (!isArchiveAgeBand(ageBand)) {
     return { ok: false, reason: '字段 age_band 非法' }
   }
   const mode = value['mode']
@@ -170,6 +180,12 @@ export function parseManifestStory(value: unknown): ParseStoryResult {
     return { ok: false, reason: '字段 seed 形状非法' }
   }
 
+  // 可选方向字段：缺失/null → null；存在时必须是字符串数组（不强制 25 标签枚举）。
+  const preferredTags = value['preferred_tags'] ?? null
+  if (preferredTags !== null && !isStringArray(preferredTags)) {
+    return { ok: false, reason: '字段 preferred_tags 缺失或不是字符串数组' }
+  }
+
   const illustrations = parseIllustrations(value['illustrations'], id)
   if (typeof illustrations === 'string') {
     return { ok: false, reason: illustrations }
@@ -196,6 +212,7 @@ export function parseManifestStory(value: unknown): ParseStoryResult {
       textModel: value['text_model'] as string,
       imageModel: value['image_model'] as string,
       promptVersion: value['prompt_version'] as string,
+      preferredTags: preferredTags === null ? null : [...preferredTags],
       // 自检只作诊断原样携带，不参与导入校验。
       selfCheck: selfCheck as unknown as SelfCheck,
     },

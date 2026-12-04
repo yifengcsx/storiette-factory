@@ -20,6 +20,57 @@ function recentDigest(index: number): StoryDigest {
   }
 }
 
+describe('换一篇沿用主题方向（spec §3）', () => {
+  it('同一方向重新抽种子，避免清单不再要求主标签与最近一篇不同', async () => {
+    const harness = createHarness({
+      random: () => 0.6,
+      textResponses: [
+        rawStoryJson(makeSurpriseStory({}, '好奇心')),
+        rawStoryJson(makeSurpriseStory({ title: '山谷里的好奇心' }, '好奇心')),
+      ],
+    })
+    const recorder = recordEvents(harness.service)
+
+    const first = await harness.service.generate({
+      ageBand: '6-7',
+      mode: 'surprise',
+      preferredTags: ['勇气', '好奇心'],
+    })
+    const firstTerminal = await waitForTerminal(recorder, first.generationId)
+    expect(firstTerminal.type).toBe('done')
+    expect(harness.repository.inserts[0]?.story.preferredTags).toEqual(['勇气', '好奇心'])
+
+    harness.repository.recentRows = [
+      {
+        title: makeRawStory().title,
+        oneLiner: makeRawStory().one_liner,
+        mainTag: '分享',
+        endingForm: '物件式',
+      },
+      recentDigest(1),
+    ]
+
+    const second = await harness.service.generate({
+      ageBand: '6-7',
+      mode: 'surprise',
+      regenerate: true,
+      preferredTags: ['勇气', '好奇心'],
+    })
+    const secondTerminal = await waitForTerminal(recorder, second.generationId)
+    expect(secondTerminal.type).toBe('done')
+
+    const message = harness.text.calls[1]?.messages[1]?.content ?? ''
+    expect(message).toContain('模式：换一篇（随机惊喜）')
+    expect(message).toContain('主标签：好奇心')
+    expect(message).toContain('倾向主题（尽量涉及，不强制）：勇气')
+    expect(message).toContain('避免清单（最近 5 篇')
+    expect(message).toContain('《春风里的红围巾》')
+    expect(message).not.toContain('主标签不得与最近一篇相同')
+    expect(message).toContain('ending_form 不得与最近一篇相同')
+    expect(harness.repository.inserts[1]?.story.preferredTags).toEqual(['勇气', '好奇心'])
+  })
+})
+
 describe('换一篇与避免清单（验收 10）', () => {
   it('随机惊喜 regenerate：避免清单含最近 5 篇、字段正确，并重新抽种子', async () => {
     const rngValues = [0, 0, 0, 0, 0, 0.99, 0.99, 0.99, 0.99, 0.99]
@@ -75,9 +126,9 @@ describe('换一篇与避免清单（验收 10）', () => {
       )
     }
 
-    // 重新抽种子：0.99 → 社群/身份与归属 + 小女孩 + 山谷 + 篮子。
+    // 重新抽种子：0.99 → 社群/身份与归属 + 圆圆（40 人并集末位）+ 山谷 + 篮子。
     expect(secondMessage).toContain('主标签：身份与归属')
-    expect(secondMessage).toContain('角色：小女孩')
+    expect(secondMessage).toContain('角色：圆圆')
     expect(secondMessage).toContain('场景：山谷')
     expect(secondMessage).toContain('物件：篮子')
     expect(harness.repository.recentCalls).toEqual([5, 5])
@@ -90,7 +141,7 @@ describe('换一篇与避免清单（验收 10）', () => {
     const recorder = recordEvents(harness.service)
 
     const input = {
-      ageBand: '8-10' as const,
+      ageBand: '8-9' as const,
       mode: 'inspiration' as const,
       inspiration: '一条红围巾',
     }
@@ -103,13 +154,13 @@ describe('换一篇与避免清单（验收 10）', () => {
     await waitForTerminal(recorder, second.generationId)
 
     const firstMessage = harness.text.calls[0]?.messages[1]?.content ?? ''
-    expect(firstMessage).toContain('年龄带：8–10 岁')
+    expect(firstMessage).toContain('年龄带：8–9 岁')
     expect(firstMessage).toContain('模式：灵感')
     expect(firstMessage).toContain('灵感（原文）：一条红围巾')
     expect(firstMessage).not.toContain('避免清单')
 
     const secondMessage = harness.text.calls[1]?.messages[1]?.content ?? ''
-    expect(secondMessage).toContain('年龄带：8–10 岁')
+    expect(secondMessage).toContain('年龄带：8–9 岁')
     expect(secondMessage).toContain('模式：换一篇（同一灵感）')
     expect(secondMessage).toContain('灵感（原文）：一条红围巾')
     expect(secondMessage).toContain('必须更换主角类型、场景、切入角度中的至少两项')

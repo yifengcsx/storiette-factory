@@ -27,11 +27,11 @@ function makeBridge() {
 const EVENT: GenerationEvent = { type: 'cancelled', generationId: 'gen-1' }
 
 describe('window.storiette 白名单桥', () => {
-  it('恰好暴露 15 个 invoke 方法 + onGenerationEvent，没有 ipcRenderer 等额外键', () => {
+  it('恰好暴露 17 个 invoke 方法 + onGenerationEvent，没有 ipcRenderer 等额外键', () => {
     const api = createStorietteApi(makeBridge().bridge)
 
     expect(Object.keys(api).sort()).toEqual([...STORIETTE_API_METHODS].sort())
-    expect(Object.keys(api)).toHaveLength(16)
+    expect(Object.keys(api)).toHaveLength(18)
     expect(api).not.toHaveProperty('ipcRenderer')
     expect(api).not.toHaveProperty('invoke')
     expect(api).not.toHaveProperty('send')
@@ -57,6 +57,8 @@ describe('window.storiette 白名单桥', () => {
       { name: 'cancelGeneration', channel: IPC_CHANNELS.cancelGeneration, payload: {} },
       { name: 'listStories', channel: IPC_CHANNELS.listStories, payload: {} },
       { name: 'loadStory', channel: IPC_CHANNELS.loadStory, payload: { storyId: 's' } },
+      { name: 'deleteStory', channel: IPC_CHANNELS.deleteStory, payload: { storyId: 's' } },
+      { name: 'getActiveGeneration', channel: IPC_CHANNELS.getActiveGeneration },
       { name: 'exportLibrary', channel: IPC_CHANNELS.exportLibrary },
       { name: 'importLibrary', channel: IPC_CHANNELS.importLibrary },
       {

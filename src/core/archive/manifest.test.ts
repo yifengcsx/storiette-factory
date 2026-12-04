@@ -88,6 +88,73 @@ describe('parseManifest（spec §2.6 清单级校验）', () => {
   })
 })
 
+describe('preferred_tags（spec §4 方向字段）', () => {
+  it('存在时必须是字符串数组，映射为 StoryRecord.preferredTags', () => {
+    const result = parseManifestStory(manifestStory({ preferred_tags: ['勇气', '未来的方向'] }))
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.story.preferredTags).toEqual(['勇气', '未来的方向'])
+    }
+  })
+
+  it('缺失或 null → preferredTags 为 null（旧包兼容）', () => {
+    const missing = parseManifestStory(manifestStory())
+    expect(missing.ok && missing.story.preferredTags).toBeNull()
+
+    const explicitNull = parseManifestStory(manifestStory({ preferred_tags: null }))
+    expect(explicitNull.ok && explicitNull.story.preferredTags).toBeNull()
+  })
+
+  it('形状非法 → 该篇失败并指向 preferred_tags', () => {
+    for (const preferredTags of ['勇气', [1], [''], [null], { tag: '勇气' }]) {
+      const result = parseManifestStory(manifestStory({ preferred_tags: preferredTags }))
+      expect(result.ok, JSON.stringify(preferredTags)).toBe(false)
+      if (!result.ok) {
+        expect(result.reason).toContain('preferred_tags')
+      }
+    }
+  })
+
+  it('MANIFEST_FORMAT_VERSION 保持 1（新增可选字段，旧包可导入）', () => {
+    expect(MANIFEST_FORMAT_VERSION).toBe(1)
+  })
+})
+
+describe('新旧包互通（spec §4：格式版本保持 1、未知字段忽略）', () => {
+  it('v1.0 旧包（app_version 1.0.0、无 preferred_tags、含 8–10）可读且方向为 null', () => {
+    const oldStory = manifestStory({ age_band: '8-10' })
+
+    expect(parseManifest({ ...manifest([oldStory]), app_version: '1.0.0' }).ok).toBe(true)
+    const parsed = parseManifestStory(oldStory)
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) {
+      expect(parsed.story.ageBand).toBe('8-10')
+      expect(parsed.story.preferredTags).toBeNull()
+    }
+  })
+
+  it('v1.1 新包（10–12、方向、未来未知字段）在旧读法下保留已知字段并忽略未知字段', () => {
+    const newStory = manifestStory({
+      age_band: '10-12',
+      preferred_tags: ['公平'],
+      protagonist_type: 'human',
+      future_story_field: { nested: true },
+    })
+
+    expect(parseManifest({ ...manifest([newStory]), future_top_level: 'ignored' }).ok).toBe(true)
+    const parsed = parseManifestStory(newStory)
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) {
+      expect(parsed.story.ageBand).toBe('10-12')
+      expect(parsed.story.preferredTags).toEqual(['公平'])
+      expect(Object.keys(parsed.story)).not.toContain('protagonist_type')
+      expect(Object.keys(parsed.story)).not.toContain('future_story_field')
+    }
+    expect(MANIFEST_FORMAT_VERSION).toBe(1)
+  })
+})
+
 describe('parseManifestStory（必需字段与形状）', () => {
   it('映射为 StoryRecord 并重算 word_count（忽略清单值 999）', () => {
     const result = parseManifestStory(manifestStory())
@@ -111,6 +178,7 @@ describe('parseManifestStory（必需字段与形状）', () => {
       subTags: ['好奇心'],
       endingForm: '物件式',
       wordCount: 13,
+      preferredTags: null,
       textModel: 'deepseek-v4-flash',
       imageModel: 'wan2.7-image',
       promptVersion: '1',
@@ -229,6 +297,16 @@ describe('parseManifestStory（必需字段与形状）', () => {
   it('story id 含路径成分 → 该篇失败', () => {
     expect(parseManifestStory(manifestStory({ id: '../evil' })).ok).toBe(false)
     expect(parseManifestStory(manifestStory({ id: 'a/b' })).ok).toBe(false)
+  })
+
+  it('age_band 接受 6-7 / 8-9 / 10-12 / 8-10 四值', () => {
+    for (const ageBand of ['6-7', '8-9', '10-12', '8-10'] as const) {
+      const result = parseManifestStory(manifestStory({ age_band: ageBand }))
+      expect(result.ok, ageBand).toBe(true)
+      if (result.ok) {
+        expect(result.story.ageBand).toBe(ageBand)
+      }
+    }
   })
 
   it('age_band / mode 非法 → 该篇失败', () => {

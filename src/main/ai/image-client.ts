@@ -8,6 +8,7 @@ import type {
 } from '@core/contracts/ports'
 import type { ImageExtension, TestResult } from '@core/contracts/types'
 import type { Logger } from '@core/logging/logger'
+import { sanitizeLogMessage } from '@core/logging/redact'
 
 /** spec §5.2：官方 Base URL；仅测试构建由 main 注入覆盖。 */
 export const DEFAULT_IMAGE_BASE_URL = 'https://dashscope.aliyuncs.com/api/v1'
@@ -20,9 +21,13 @@ const TEST_IMAGE_SIZE = '768*768'
 /** 429 退避序列：最多重试 2 次（约 1s、2s）。 */
 const BACKOFF_DELAYS_MS = [1000, 2000]
 
-/** 测试连接固定提示词；只验证提交与任务成功，不做风格创作。 */
+/**
+ * 测试连接固定提示词；只验证提交与任务成功，不做风格创作。
+ * v1.1 票 17：改成中性/人类示例（与提示词文档的人类视觉锚一致），
+ * 不把动物外观写死成默认。参数保持不变。
+ */
 const TEST_IMAGE_PROMPT =
-  '儿童绘本水彩插画，一只在雪地里的小松鼠，中景，柔和自然光，低饱和暖色调，大量留白，画面干净，无文字，无水印'
+  '儿童绘本水彩插画，一个穿黄色雨衣的短发小孩蹲在雨后的青石板路上，中景，柔和自然光，低饱和暖色调，大量留白，画面干净，无文字，无水印'
 
 export type SleepFn = (ms: number, signal?: AbortSignal) => Promise<void>
 
@@ -528,10 +533,10 @@ function readProviderFields(payload: unknown): ProviderFields {
 function providerSummary(fields: ProviderFields): string {
   const parts: string[] = []
   if (fields.code) {
-    parts.push(sanitizeText(fields.code))
+    parts.push(sanitizeLogMessage(fields.code))
   }
   if (fields.message) {
-    parts.push(sanitizeText(fields.message))
+    parts.push(sanitizeLogMessage(fields.message))
   }
   return parts.join('：')
 }
@@ -539,16 +544,6 @@ function providerSummary(fields: ProviderFields): string {
 function appendProvider(base: string, fields: ProviderFields): string {
   const summary = providerSummary(fields)
   return summary.length > 0 ? `${base}：${summary}` : base
-}
-
-/** 去掉签名 URL、疑似密钥与控制字符，并限制长度；用于错误与日志文案。 */
-function sanitizeText(value: string): string {
-  return value
-    .replace(/https?:\/\/\S+/gi, '[url]')
-    .replace(/sk-[A-Za-z0-9_-]+/g, '[key]')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 200)
 }
 
 function httpFailureMessage(status: number, payload: unknown): string {
