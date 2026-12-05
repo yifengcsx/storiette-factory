@@ -1,5 +1,5 @@
 // 创作台冒烟：真实构建产物 + 临时 userData，经 CDP 断言
-// 「默认 6–7 → 切 8–10 后返回再进恢复 → 灵感 100/101 字按钮边界 →
+// 「默认 6–7 → 切 8–9 后返回再进回到默认（不记忆）→ 灵感 100/101 字按钮边界 →
 //  无配置时随机惊喜触发 E_CONFIG_MISSING 并可前往设置」。
 //
 // 用法：npm run build && node scripts/studio-smoke/run.mjs [--keep]
@@ -184,34 +184,23 @@ async function probeStudio() {
     facts.initialBands = initialBands
     const initialControls = await evaluate(cdp, INSPIRATION_STATE_EXPRESSION)
     facts.initialControls = initialControls
-    check(initialBands.bands.join(',') === '6-7,8-10', `年龄带档位不符：${initialBands.bands}`)
+    check(initialBands.bands.join(',') === '6-7,8-9,10-12', `年龄带档位不符：${initialBands.bands}`)
     check(initialControls.createDisabled === true, '空灵感时「用这个灵感创作」未禁用')
     check(initialControls.surpriseDisabled === false, '空灵感时「随机惊喜」不可用')
 
-    // 切 8–10：即时写 settings。
-    await click(cdp, '[data-testid="age-band"][data-band="8-10"]')
-    await waitForAgeBand(cdp, '8-10', '切换年龄带 8–10')
-    const persisted = await waitFor(
-      async () => {
-        const band = await evaluate(
-          cdp,
-          `window.storiette.getSettings().then((result) => (result.ok ? result.data.studio.lastAgeBand : null))`,
-        )
-        return band === '8-10' ? band : null
-      },
-      10000,
-      '年龄带写入 settings:update',
-    )
-    facts.persistedAgeBand = persisted
+    // 切 8–9：仅本次创作台会话内生效；v1.1 起不写设置、不记忆上次选择。
+    await click(cdp, '[data-testid="age-band"][data-band="8-9"]')
+    const selectedBands = await waitForAgeBand(cdp, '8-9', '切换年龄带 8–9')
+    facts.selectedBands = selectedBands
 
-    // 返回书架再进创作台：恢复 8–10。
+    // 返回书架再进创作台：回到默认 6–7（不恢复上次选择）。
     await click(cdp, '[data-testid="studio-back"]')
     await waitForTestId(cdp, 'library-view', '返回书架')
     await click(cdp, '[data-testid="library-fab"]')
     await waitForTestId(cdp, 'studio-input', '再次进入创作台')
-    const restoredBands = await waitForAgeBand(cdp, '8-10', '再次进入恢复 8–10')
+    const restoredBands = await waitForAgeBand(cdp, '6-7', '再次进入回到默认 6–7')
     facts.restoredBands = restoredBands
-    check(restoredBands.pressed.join(',') === '8-10', `年龄带未恢复：${restoredBands.pressed}`)
+    check(restoredBands.pressed.join(',') === '6-7', `年龄带未回到默认：${restoredBands.pressed}`)
 
     // 灵感 101 字禁用、100 字启用（Unicode 码点边界）。
     await evaluate(cdp, setInspirationExpression('山'.repeat(101)))
@@ -295,7 +284,7 @@ async function main() {
     return
   }
   console.log(
-    '\n[studio-smoke] 通过：默认 6–7、切换后恢复、灵感 100/101 边界、E_CONFIG_MISSING 与设置入口',
+    '\n[studio-smoke] 通过：默认 6–7、切换后不记忆、灵感 100/101 边界、E_CONFIG_MISSING 与设置入口',
   )
 }
 
