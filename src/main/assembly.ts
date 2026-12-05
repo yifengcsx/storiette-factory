@@ -23,7 +23,7 @@ export interface TestHooks {
 export const TEST_TEXT_TIMEOUT_MS = 30_000
 
 export interface MainTextClients {
-  /** 故事生成：单次 180 秒（默认），429 退避重试一次。 */
+  /** 故事生成：单次 240 秒（默认，900 字压测后升档），429 退避重试一次。 */
   story: TextClient
   /** 设置页测试连接：30 秒短超时，独立实例。 */
   test: TextClient
@@ -38,7 +38,7 @@ export interface MainTextClientOptions {
 /**
  * 装配两个互不共用超时的文本客户端（spec §6）。
  *
- * 端口签名不变：两者共用文本接口配置与密钥，但故事生成 180 秒、
+ * 端口签名不变：两者共用文本接口配置与密钥，但故事生成 240 秒、
  * 测试连接 30 秒，避免测试连接用长超时误导耗时预期。
  */
 export function createMainTextClients(options: MainTextClientOptions): MainTextClients {

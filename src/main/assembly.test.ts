@@ -311,7 +311,7 @@ describe('窗口显示后调度启动清扫', () => {
 })
 
 describe('文本客户端装配', () => {
-  it('故事生成用默认 180 秒，测试连接用独立 30 秒实例', () => {
+  it('故事生成用默认 240 秒，测试连接用独立 30 秒实例', () => {
     const logger = makeLogger()
     const seen: TextClientOptions[] = []
     const create = (options: TextClientOptions): TextClient => {

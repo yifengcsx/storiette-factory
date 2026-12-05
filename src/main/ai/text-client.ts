@@ -4,14 +4,14 @@ import { failureReasonFor } from '@core/contracts/failure-reason'
 import type { TextClient, TextCompletionRequest } from '@core/contracts/ports'
 import type { Logger } from '@core/logging/logger'
 
-/** spec §6：单次文本请求 180 秒超时；超时不自动重试（请求已发出，重试可能重复计费）。 */
-export const DEFAULT_TEXT_TIMEOUT_MS = 180_000
+/** spec §6：单次文本请求 240 秒超时（900 字压测中 180 秒不足后按票 21 升档）；超时不自动重试。 */
+export const DEFAULT_TEXT_TIMEOUT_MS = 240_000
 
 /** spec §6：429 退避 1 秒后自动重试一次；其他错误不自动重试。 */
 export const RATE_LIMIT_BACKOFF_MS = 1_000
 
 export interface TextClientOptions {
-  /** 仅供测试注入短超时；生产缺省 180 秒。 */
+  /** 仅供测试注入短超时；生产缺省 240 秒。 */
   timeoutMs?: number
   /** 只记录事件、模型、状态码与耗时，不记录密钥、请求体或响应体。 */
   logger?: Logger

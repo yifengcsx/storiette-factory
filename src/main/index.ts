@@ -179,7 +179,7 @@ if (hasSingleInstanceLock) {
       const storyRepository = createStoryRepository(db)
       const illustrationStore = createIllustrationStore({ rootDir: userDataPath, logger })
       const cipher = createSecretCipher(safeStorage)
-      // 故事生成 180 秒、测试连接 30 秒，两个实例不共用超时（spec §6）。
+      // 故事生成 240 秒、测试连接 30 秒，两个实例不共用超时（spec §6 + 票 21 升档）。
       const { story: storyTextClient, test: testTextClient } = createMainTextClients({ logger })
       const imageClient = createImageClient({
         logger,

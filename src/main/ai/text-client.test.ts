@@ -248,8 +248,8 @@ describe('TextClient.complete 429 退避重试', () => {
 })
 
 describe('TextClient.complete 网络、超时与取消', () => {
-  it('默认超时为 180 秒', () => {
-    expect(DEFAULT_TEXT_TIMEOUT_MS).toBe(180_000)
+  it('默认超时为 240 秒（900 字压测后升档）', () => {
+    expect(DEFAULT_TEXT_TIMEOUT_MS).toBe(240_000)
   })
 
   it('连接中断 → E_TEXT_API「网络错误」，不自动重试', async () => {

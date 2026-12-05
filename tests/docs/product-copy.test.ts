@@ -93,8 +93,8 @@ describe('IPC 与超时口径', () => {
     expect(readme).toContain('story:get-active-generation')
   })
 
-  it('写明故事生成 180 秒、测试连接 30 秒，且测试连接不预测长故事耗时', () => {
-    expect(readme).toContain('180 秒')
+  it('写明故事生成 240 秒、测试连接 30 秒，且测试连接不预测长故事耗时', () => {
+    expect(readme).toContain('240 秒')
     expect(readme).toContain('30 秒')
     expect(readme).toContain('只验证连接')
     expect(readme).toContain('不预测长故事耗时')
