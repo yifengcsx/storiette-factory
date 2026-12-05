@@ -31,6 +31,7 @@ GitHub 上出现已发布的 v1.1.0 Release：附带可下载的 macOS arm64 dmg
 
 - [01 打包与发布事实调研](issues/01-research-mac-packaging-facts.md)：Electron 45 最低 macOS 13；electron-builder 钉 26.18.1（26.18.0 的 macOS 修复补丁未跟进 latest）；`identity: null` = 跳过签名且须 `hardenedRuntime: false`；未签名/adhoc 无法公证；Gatekeeper 现行官方路径为系统设置「仍要打开」，右键打开不再被官方支持；Dock 图标来自 bundle `CFBundleIconFile`。
 - [02 发布文案与安装文档](issues/02-release-docs.md)：v1.1.0 发布说明 + README 安装/升级/限制口径入库（提交 099f9c7）；文档契约测试 15/15；发现 main 既有 format 漂移 → 登记票 07，03 改为依赖 02、07。
+- [07 修复既有 format:check 漂移](issues/07-format-drift-fix.md)：4 个测试文件 `prettier --write` 修复（提交 5fd2b71），仅格式变化；format:check 全绿、受影响 127 测全过 ⇒ 03 的双阻塞清空。
 
 ## Not yet specified
 
