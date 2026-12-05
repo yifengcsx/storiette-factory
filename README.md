@@ -2,9 +2,19 @@
 
 > 给 6–12 岁孩子的一座桌面故事工坊：一个小灵感，变成一篇有插图、带拼音、能打印、可收藏的原创短故事。
 
-**当前状态：v1.0.0 已发布；v1.1 为当前开发基线，本 README 描述 v1.1 的实际能力。** v1.1 尚未打包发布：仓库没有打包配置、签名/公证、自动更新与分发包，也不承诺 Windows/Linux 可用。本 README 记录已实现并经过自动化验证的行为，不把计划中的能力写成现状。
+**当前状态：v1.0.0 已发布；v1.1.0 进入发布流程，本 README 描述 v1.1 的实际能力。** v1.1.0 起提供 macOS 打包分发（dmg/zip，经 GitHub Releases 下载，见「安装（macOS）」）；仍不做签名/公证、自动更新，也不承诺 Windows/Linux 可用。本 README 记录已实现并经过自动化验证的行为，不把计划中的能力写成现状。
 
 这份文档按「产品 → 体验 → 标准 → 界面 → 打印 → 技术 → 范围 → 文档」组织。第一次读，可以只看前三节；准备实现或验收时，重点看「技术蓝图」与「文档导航」。
+
+## 安装（macOS）
+
+从 [GitHub Releases](https://github.com/yifengcsx/storiette-factory/releases) 下载最新的 `dmg`（或 `zip`）：
+
+1. 打开 dmg，把「小故事工坊」拖入 Applications。
+2. 首次打开：应用未签名/未公证，macOS 会阻止直接启动。按官方流程放行——尝试打开 → 打开「系统设置 → 隐私与安全性」→ 在安全提示处点击「仍要打开」→ 再次确认。
+3. 若提示「已损坏」：多为下载不完整，重新下载并用资产附带的 `SHA256SUMS` 校验（`shasum -a 256 <文件>`）。
+
+系统要求：macOS 13 Ventura 或更新（Apple Silicon / arm64）。从源码运行升级：书架、插图与设置无缝继承，API 密钥可能需要重新输入（签名变化导致钥匙串密文不可读）。完整说明见 [v1.1.0 发布说明](docs/release-notes-v1.1.0.md)。
 
 ## 产品定位
 
@@ -218,7 +228,7 @@ v1.1 在不换服务商/模型、不放宽质量闸门的前提下收紧超时�
 
 应用有自己的图标：仓库内的 `resources/icon-master.png`（小狐狸提灯坐书堆，1024 方形）经 [scripts/generate-icon.sh](scripts/generate-icon.sh) 生成 `resources/icon.icns`（16–1024 的 10 个条目）与 `resources/icon.png`（1024 预览）。iconset 保持方形、不预切圆角；16/32 px 可辨识。
 
-macOS 开发期在应用启动后用 `app.dock.setIcon` 指向 `resources/icon.png`，让 Dock 不再显示默认 Electron 图标。**打包配置、签名/公证、自动更新与分发不在本版**：`/build/` 继续 gitignore，图标资产与生成脚本为后续打包准备。
+macOS 开发期在应用启动后用 `app.dock.setIcon` 指向 `resources/icon.png`，让 Dock 不再显示默认 Electron 图标。v1.1.0 起打包配置（electron-builder）入库，打包产物输出到 gitignored 的 `dist/` 并经 GitHub Releases 分发 dmg/zip；签名/公证与自动更新仍不做。图标资产与生成脚本是打包图标的来源。
 
 ## 技术蓝图
 
@@ -310,7 +320,7 @@ src/
 
 ### 当前版本不做
 
-- 打包配置入库、签名/公证、自动更新、实际发布执行与分发；Windows/Linux 适配。
+- 签名/公证、自动更新、商店上架与自动分发；Windows/Linux 适配。
 - 账号、登录、云同步、多设备；服务端化。
 - TTS 语音朗读；社交分享与评论；多语言界面（仅简体中文）；家长统计面板；原生移动 App。
 - 编辑故事、全文搜索、分页加载、批量管理；回收站、撤销、批量删除、墓碑。
@@ -336,7 +346,7 @@ src/
 - 保留拼音的 PDF 在复制/抽取文本时会把拼音混进正文；非 macOS 缺字体时字体会回退，断行与页数可能变化；系统打印对话框可被用户改写设置。
 - 图片不压缩，库体积随插图线性增长；导出包也随之增大。
 - 失败会话只在内存；窗口重载后可在创作台恢复，但应用退出即失，不做后台续跑。
-- 应用图标目前在 macOS 开发期 Dock 可见；没有安装包、签名或 Finder 中的正式分发形态。
+- 应用未签名/未公证：通过 GitHub Releases 分发 dmg/zip，首次打开需按 Gatekeeper 官方「仍要打开」流程放行；无自动更新。
 - v1.0.0 的完整验证证据、已接受偏差与遗留风险见 [发布说明](docs/release-notes-v1.0.0.md)；该文件是历史记录，不被 v1.1 改写。
 
 ## 开发与验证
@@ -362,6 +372,7 @@ npm run format:check # Prettier
 | [docs/adr/0002](docs/adr/0002-api-keys-encrypted-write-only.md) | API 密钥加密、只写不读、永不导出 |
 | [docs/adr/0003](docs/adr/0003-library-import-is-backup-restore.md) | 库导入是备份恢复语义：按 id 合并、已存在跳过、删除不引入墓碑 |
 | [docs/release-notes-v1.0.0.md](docs/release-notes-v1.0.0.md) | v1.0.0 发布证据、已接受偏差与遗留风险（历史，只读） |
+| [docs/release-notes-v1.1.0.md](docs/release-notes-v1.1.0.md) | v1.1.0 发布说明：安装与首次打开、验证证据（发布前回填）、已知限制与升级说明 |
 | [docs/dev-setup.md](docs/dev-setup.md) | 本地开发、构建与测试环境 |
 | [docs/agents/](docs/agents/) | 代理协作约定：本地 issue tracker、triage 标签、领域文档消费方式 |
 | [v1.1 规格](.scratch/storiette-v1.1/spec.md) | v1.1 的 Problem/Solution、用户故事、实现决策与测试决定 |
