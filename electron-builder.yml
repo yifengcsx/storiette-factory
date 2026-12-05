@@ -1,0 +1,25 @@
+appId: com.storiette.factory
+productName: 小故事工坊
+copyright: Storiette Factory
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+asar: true
+npmRebuild: true
+mac:
+  target:
+    - target: dmg
+      arch:
+        - arm64
+    - target: zip
+      arch:
+        - arm64
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  category: public.app-category.education
+  icon: resources/icon.icns
+artifactName: storiette-factory-v${version}-macOS-${arch}.${ext}

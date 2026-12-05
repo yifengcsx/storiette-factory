@@ -1,6 +1,6 @@
 {
   "name": "storiette-factory",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "面向 6–12 岁儿童的本地优先故事创作桌面应用",
   "productName": "小故事工坊",
   "private": true,
@@ -17,6 +17,7 @@
     "smoke:studio": "npm run build && node scripts/studio-smoke/run.mjs",
     "smoke:reader": "npm run build && node scripts/reader-smoke/run.mjs",
     "smoke:settings": "npm run build && node scripts/settings-smoke/run.mjs",
+    "dist:mac": "npm run build && electron-builder --mac --arm64",
     "rebuild:node": "npm rebuild better-sqlite3",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
     "format": "prettier --write .",
@@ -42,6 +43,7 @@
     "@types/yazl": "3.3.1",
     "@vitejs/plugin-react": "^5.2.0",
     "electron": "45.5.0",
+    "electron-builder": "26.18.1",
     "electron-vite": "^6.0.0",
     "pdfjs-dist": "6.5.438",
     "prettier": "^3.10.1",

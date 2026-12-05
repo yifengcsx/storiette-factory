@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import pkg from '../../package.json'
 
 describe('应用标识与工程脚本', () => {
-  it('版本 1.0.0、显示名「小故事工坊」', () => {
-    expect(pkg.version).toBe('1.0.0')
+  it('版本 1.1.0、显示名「小故事工坊」', () => {
+    expect(pkg.version).toBe('1.1.0')
     expect(pkg.productName).toBe('小故事工坊')
   })
 

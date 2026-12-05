@@ -220,7 +220,7 @@ describe('exportToFile（spec §2.6 导出范围与清单）', () => {
     }
     expect(manifest.format_version).toBe(1)
     expect(manifest.app).toBe('storiette-factory')
-    expect(manifest.app_version).toBe('1.0.0')
+    expect(manifest.app_version).toBe('1.1.0')
     expect(manifest.exported_at).toBe(FIXED_NOW)
     expect(manifest.stories).toHaveLength(2)
 
