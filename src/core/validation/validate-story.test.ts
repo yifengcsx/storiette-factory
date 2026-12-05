@@ -274,9 +274,7 @@ describe('③ 字数按年龄带硬边界', () => {
   })
 
   it('8–9：299 失败、300 通过、650 通过、651 失败', () => {
-    expect(issueCodes(expectFailure(run(makeStory({}, 299), '8-9')))).toEqual([
-      'WORD_COUNT_RANGE',
-    ])
+    expect(issueCodes(expectFailure(run(makeStory({}, 299), '8-9')))).toEqual(['WORD_COUNT_RANGE'])
 
     expectPass(run(makeStory({}, 300), '8-9'))
     expectPass(run(makeStory({}, 650), '8-9'))
@@ -302,12 +300,8 @@ describe('③ 字数按年龄带硬边界', () => {
   it('旧 8–10 故事按旧硬边界 300–800 校验（只读兼容）', () => {
     expectPass(run(makeStory({}, 300), '8-10'))
     expectPass(run(makeStory({}, 800), '8-10'))
-    expect(issueCodes(expectFailure(run(makeStory({}, 299), '8-10')))).toEqual([
-      'WORD_COUNT_RANGE',
-    ])
-    expect(issueCodes(expectFailure(run(makeStory({}, 801), '8-10')))).toEqual([
-      'WORD_COUNT_RANGE',
-    ])
+    expect(issueCodes(expectFailure(run(makeStory({}, 299), '8-10')))).toEqual(['WORD_COUNT_RANGE'])
+    expect(issueCodes(expectFailure(run(makeStory({}, 801), '8-10')))).toEqual(['WORD_COUNT_RANGE'])
   })
 
   it('含标点、数字、拉丁字母的正文只数汉字', () => {

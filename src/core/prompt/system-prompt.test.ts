@@ -234,9 +234,7 @@ describe('分带附款', () => {
   })
 
   it('8–9 收紧恐惧/死亡/成人化/恐怖意象/语言，并限社交痛苦一次', () => {
-    const line = addenda
-      .split('\n')
-      .find((candidate) => candidate.startsWith('- 8–9 岁：'))
+    const line = addenda.split('\n').find((candidate) => candidate.startsWith('- 8–9 岁：'))
     expect(line).toBeDefined()
     for (const clause of [
       '第 1 条恐惧必须在故事内解除',
@@ -252,9 +250,7 @@ describe('分带附款', () => {
   })
 
   it('10–12 放宽死亡事实/家庭背景/语言/结构，并新增双视角与网络隐私', () => {
-    const line = addenda
-      .split('\n')
-      .find((candidate) => candidate.startsWith('- 10–12 岁：'))
+    const line = addenda.split('\n').find((candidate) => candidate.startsWith('- 10–12 岁：'))
     expect(line).toBeDefined()
     for (const clause of [
       '第 1 条威胁必须解除，非威胁性神秘可留白',

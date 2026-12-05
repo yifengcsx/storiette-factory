@@ -123,9 +123,9 @@ describe('readerMetaText', () => {
   })
 
   it('新年龄带 8–9 与 10–12 分别显示对应标签', () => {
-    expect(
-      readerMetaText({ ageBand: '8-9', mainTag: '友谊', subTags: [], wordCount: 400 }),
-    ).toBe('8–9 岁 · 友谊 · 约 400 字')
+    expect(readerMetaText({ ageBand: '8-9', mainTag: '友谊', subTags: [], wordCount: 400 })).toBe(
+      '8–9 岁 · 友谊 · 约 400 字',
+    )
     expect(
       readerMetaText({ ageBand: '10-12', mainTag: '公平', subTags: ['成长'], wordCount: 700 }),
     ).toBe('10–12 岁 · 公平 · 成长 · 约 700 字')
