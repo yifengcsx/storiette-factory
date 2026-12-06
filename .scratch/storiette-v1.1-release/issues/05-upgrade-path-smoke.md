@@ -1,7 +1,7 @@
 # 05: 升级路径冒烟（门禁③）
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03
 
 ## Question
@@ -19,3 +19,19 @@ Blocked by: 03
 - [ ] 上述五项全过，证据存 gitignored `tmp/`。
 - [ ] 真实库零写入（记录复制前后关键文件哈希对照）。
 - [ ] 结论（通过/缺陷清单）可被 06 直接引用。
+
+## Answer
+
+- Date: 2026-12-06
+- 用户授权：经 AskUserQuestion 明确选择「授权复制」，将真实书架（`~/Library/Application Support/小故事工坊`）的 `library.db` 与 `illustrations/` 复制到临时 profile（52 MB）；真实库前后 SHA-256 一致（`13ff13…c756e`），mtime 未变；验证后副本与导出包已删除。
+- 真实库事实：3 篇故事（2 × 旧 8–10「数到八十滴」712 字 /「黄雨衣上的白纽扣」516 字；1 × 10–12「一颗亮蓝纽扣」771 字）、9 张插图、两把 `enc:v1:` 密钥。
+- 打包 v1.1 升级结果：**通过**。
+  - 书架：3 篇标题/数量与 DB 一致，封面图加载成功。
+  - 旧 8–10 只读：打开「数到八十滴」，阅读器元信息为「8–10 岁 · 时间与耐心 · 友谊 · 坚持 · 约 712 字」。
+  - 筛选：「分享」→ 1 篇；清除后回到 3 篇。
+  - 设置页：正常加载、无加载错误；**实测两把原密钥可直接读取，未出现 unreadable 警示**——与票面预设不同（该机器上 safeStorage 跨签名仍可解密），登记为偏差；随后重输假 key 保存成功，状态「已配置（…尾号）」。「不可读→重输」降级路径未用真实数据触发，仍由 `secret-cipher` 与 `settings-state` 单测覆盖。
+  - 导出/导入：经 Playwright 在主进程替换 `dialog.showSaveDialog/showOpenDialog` 后，导出成功（3 篇 / 9 张，包内 manifest + images 完整）；删除「一颗亮蓝纽扣」（余 2 篇）后导入同一旧包，恢复为 3 篇（备份恢复语义）。
+  - 主进程输出零错误行；副本 profile 正常创建 `library.db` 与日志。
+- 证据（gitignored）：`tmp/upgrade-smoke/`（summary.json、main-process.log、real-db-check.txt、4 张截图、一次性脚本 run.mjs）。
+- 对 06 的输入：Release notes 中「API 密钥可能需要重新输入」保留条件性表述（本次实测可读，但不同机器/钥匙串授权下可能不同）；升级路径已验证，06 可执行。
+- 提交：本票无产品代码改动，仅为地图/票面收口。

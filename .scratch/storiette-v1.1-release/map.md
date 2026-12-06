@@ -24,6 +24,7 @@ GitHub 上出现已发布的 v1.1.0 Release：附带可下载的 macOS arm64 dmg
 - **研究结论（票 01）**：Electron 45 最低 macOS 13；electron-builder 钉 **26.18.1**（26.18.0 的 macOS 修复补丁未进 npm latest）；`identity: null` 是跳过签名（须配 `hardenedRuntime: false`）；adhoc/未签名应用**无法公证**（需 Developer ID）；Dock 图标来自 bundle `CFBundleIconFile`。详见 [research/mac-packaging-facts.md](research/mac-packaging-facts.md)。
 - **执行期发现（票 02）**：`main` 既有 `format:check` 漂移（4 个未被触碰的测试文件），已登记票 07 并让 03 依赖；Markdown 被 `.prettierignore` 忽略，docs 不参与 prettier。
 - **执行期发现（票 03）**：`scripts/studio-smoke/run.mjs` 仍是 v1.0 口径（8–10 档位与「记忆上次年龄带」），年龄带扩展后从未复跑；已在本票内对齐 v1.1（提交 7613ab0）。`identity: null` 跳过重签 ⇒ zip 无 `_CodeSignature`；**04 已验证该未签名产物可在 arm64 本地直接启动**。
+- **执行期发现（票 05）**：真实库副本上 safeStorage 跨签名仍可解密——「不可读警示」未触发（降级路径仍由单测覆盖，票面已登记偏差）；Release 文案保留「API key 可能需要重新输入」的条件性表述。
 - **操作注记**：`npm ci` 会清 `node_modules/electron/dist`（安装脚本未获准），必要时用缓存/镜像补装；本机默认 `node` 为 v22（nvm 另有 24）。
 - **参考**：`GLOSSARY.md`、`docs/release-notes-v1.0.0.md`、`.scratch/storiette-v1.1/{map.md,handoff-to-spec.md}`、`.scratch/storiette-v1.1/issues/21-manual-acceptance.md`、`docs/agents/issue-tracker.md`。
 - **票型对应**：task 按票执行；HITL 票（06）由用户本人完成首装验收与发布确认。
@@ -35,6 +36,7 @@ GitHub 上出现已发布的 v1.1.0 Release：附带可下载的 macOS arm64 dmg
 - [07 修复既有 format:check 漂移](issues/07-format-drift-fix.md)：4 个测试文件 `prettier --write` 修复（提交 5fd2b71），仅格式变化；format:check 全绿、受影响 127 测全过 ⇒ 03 的双阻塞清空。
 - [03 打包链路入库与 1.1.0 版本提交](issues/03-packaging-and-version-commit.md)：electron-builder 26.18.1 + yml + dist:mac 入库、版本 1.1.0（含断言）；门禁①全绿（1025 单测、40 E2E、5 冒烟——studio 冒烟已对齐 v1.1）；产出 dmg 131 MB / zip 126 MB + SHA256SUMS 并校验；未签名产物可启动性留给 04。
 - [04 打包产物冒烟（门禁②）](issues/04-packaged-app-smoke.md)：`scripts/packaged-smoke` 入库（`npm run smoke:packaged`）；对 03 产物冒烟通过——启动、空库、IPC、设置页、图标/asar 1.1.0 静态核验、主进程零错误；未签名包本地可启动，无需改显式 ad-hoc。
+- [05 升级路径冒烟（门禁③）](issues/05-upgrade-path-smoke.md)：经授权用真实库副本升级通过——书架 3/3、旧 8–10 只读、筛选、导出 3 篇/9 图、删后导入恢复；真实库哈希前后一致；实测密钥可读未触发 unreadable（降级路径由单测覆盖，已登记偏差）⇒ 06 解锁。
 
 ## Not yet specified
 
