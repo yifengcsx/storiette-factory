@@ -17,7 +17,7 @@ mac:
     - target: zip
       arch:
         - arm64
-  identity: null
+  identity: '-'
   hardenedRuntime: false
   gatekeeperAssess: false
   category: public.app-category.education
